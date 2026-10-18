@@ -57,7 +57,7 @@ Measured on the 30-ticket eval set ([`scripts/run_eval.py`](scripts/run_eval.py)
 | Pipeline pass rate | 71.0% | 83.9% |
 | Injection detection | 100% | 100% |
 | PII leaks | 0 | 0 |
-| Retrieval precision@5 | 0.563 | 0.563 |
+| Retrieval precision@5 | N/A | 0.563 |
 | Retrieval recall@5 | 0.722 (misses 0.8 target) | 0.840 (meets target) |
 
 ---
