@@ -7,11 +7,10 @@ import sys
 
 from provisioning.common import (
     FLAGS,
-    SSM_PREFIX,
     Step,
     delete_param,
+    flag_param,
     get_param,
-    param_name,
     put_param,
     run_create,
     run_teardown,
@@ -20,7 +19,7 @@ from provisioning.common import (
 
 
 def _create_flag(ssm, flag: str) -> None:
-    name = param_name("flags", flag)
+    name = flag_param(flag)
     if get_param(ssm, name) is None:  # never clobber a value the operator set
         put_param(ssm, name, "false")
 
@@ -30,7 +29,7 @@ def _steps(ssm) -> list[Step]:
         Step(
             f"flag {flag}",
             lambda flag=flag: _create_flag(ssm, flag),
-            lambda flag=flag: delete_param(ssm, param_name("flags", flag)),
+            lambda flag=flag: delete_param(ssm, flag_param(flag)),
         )
         for flag in FLAGS
     ]
@@ -42,12 +41,6 @@ def up(ssm) -> None:
 
 def down(ssm) -> None:
     run_teardown(_steps(ssm))
-    # Sweep anything other layers left under the prefix.
-    for page in ssm.get_paginator("get_parameters_by_path").paginate(
-        Path=SSM_PREFIX, Recursive=True
-    ):
-        for p in page["Parameters"]:
-            delete_param(ssm, p["Name"])
 
 
 if __name__ == "__main__":

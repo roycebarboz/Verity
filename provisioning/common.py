@@ -29,6 +29,12 @@ def param_name(*parts: str) -> str:
     return "/".join([SSM_PREFIX, *parts])
 
 
+def flag_param(flag: str) -> str:
+    if flag not in FLAGS:
+        raise KeyError(f"unknown feature flag: {flag}")
+    return param_name("flags", flag)
+
+
 def put_param(ssm, name: str, value: str) -> None:
     ssm.put_parameter(Name=name, Value=value, Type="String", Overwrite=True)
 
@@ -51,9 +57,7 @@ def delete_param(ssm, name: str) -> None:
 
 
 def flag_enabled(ssm, flag: str) -> bool:
-    if flag not in FLAGS:
-        raise KeyError(f"unknown feature flag: {flag}")
-    return (get_param(ssm, param_name("flags", flag), default="false") or "").lower() == "true"
+    return (get_param(ssm, flag_param(flag), default="false") or "").lower() == "true"
 
 
 @dataclass(frozen=True)

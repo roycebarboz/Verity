@@ -86,19 +86,27 @@ def test_steps_run_in_order_on_create_and_reverse_on_teardown():
     assert calls == ["up a", "up b", "down b", "down a"]
 
 
-def test_teardown_continues_past_a_failing_step():
-    calls: list[str] = []
+def test_teardown_still_removes_earlier_steps_when_a_later_one_fails():
+    torn_down: set[str] = set()
 
     def boom() -> None:
         raise RuntimeError("x")
 
     steps = [
-        Step("a", lambda: None, lambda: calls.append("down a")),
+        Step("a", lambda: None, lambda: torn_down.add("a")),
         Step("b", lambda: None, boom),
     ]
     with pytest.raises(RuntimeError):
         run_teardown(steps)
-    assert calls == ["down a"]
+    assert torn_down == {"a"}
+
+
+def test_create_is_safe_to_run_twice():
+    created: set[str] = set()
+    steps = [Step("a", lambda: created.add("a"), lambda: created.discard("a"))]
+    run_create(steps)
+    run_create(steps)
+    assert created == {"a"}
 
 
 def test_bootstrap_up_twice_keeps_operator_set_flags(ssm):
@@ -109,8 +117,13 @@ def test_bootstrap_up_twice_keeps_operator_set_flags(ssm):
     assert not flag_enabled(ssm, "otlp_traces")
 
 
-def test_bootstrap_down_removes_everything_and_is_rerunnable(ssm):
+def test_bootstrap_down_removes_its_flags_only_and_is_rerunnable(ssm):
     bootstrap.up(ssm)
+    put_param(ssm, param_name("l1", "kb_id"), "abc")
     bootstrap.down(ssm)
     bootstrap.down(ssm)
-    assert ssm.get_parameters_by_path(Path=SSM_PREFIX, Recursive=True)["Parameters"] == []
+    names = [
+        p["Name"]
+        for p in ssm.get_parameters_by_path(Path=SSM_PREFIX, Recursive=True)["Parameters"]
+    ]
+    assert names == [param_name("l1", "kb_id")]
