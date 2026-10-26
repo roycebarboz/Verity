@@ -6,7 +6,9 @@ Each layer defines `Step`s (an idempotent create and a matching teardown) and ru
 """
 
 import os
+import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import boto3
@@ -83,3 +85,23 @@ def run_teardown(steps: list[Step]) -> None:
             errors.append(e)
     if errors:
         raise errors[0]
+
+
+def wait_until(
+    check: Callable[[], bool], what: str, timeout: int = 600, interval: int = 10
+) -> None:
+    deadline = time.monotonic() + timeout
+    while not check():
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"timed out waiting for {what}")
+        time.sleep(interval)
+
+
+@contextmanager
+def ignore_client_error(*error_codes: str):
+    """Swallow ClientErrors with the given codes (already exists / already gone)."""
+    try:
+        yield
+    except ClientError as e:
+        if e.response["Error"]["Code"] not in error_codes:
+            raise
