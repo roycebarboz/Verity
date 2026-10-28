@@ -405,8 +405,11 @@ class KnowledgeBaseLayer:
 
         wait_until(done, "the ingestion job", interval=15)
         print(f"  ingestion {status['value']}: {status['stats']}")
-        if status["value"] != "COMPLETE":
-            raise RuntimeError(f"ingestion job {job_id} ended {status['value']}")
+        failed = status["stats"].get("numberOfDocumentsFailed", 0)
+        if status["value"] != "COMPLETE" or failed:
+            raise RuntimeError(
+                f"ingestion job {job_id} ended {status['value']} with {failed} failed documents"
+            )
 
     def delete_kb(self) -> None:
         kb_id = self._find_kb()
