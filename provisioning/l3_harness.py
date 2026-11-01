@@ -328,7 +328,9 @@ class HarnessLayer:
             ]
         else:
             harness_id = existing["harnessId"]
-            self.control.update_harness(harnessId=harness_id, **config)
+            # update_harness wraps memory in an optional value; create_harness takes it bare
+            update = {**config, "memory": {"optionalValue": config["memory"]}}
+            self.control.update_harness(harnessId=harness_id, **update)
 
         def ready() -> bool:
             status = self.control.get_harness(harnessId=harness_id)["harness"]["status"]
