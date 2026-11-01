@@ -315,6 +315,12 @@ class ChatApiLayer:
                 identitySource="method.request.header.Authorization",
             )["id"]
 
+        # Re-running replaces the methods so the API always matches this script.
+        for http_method in ("POST", "OPTIONS"):
+            with ignore_client_error("NotFoundException"):
+                self.apigw.delete_method(
+                    restApiId=api_id, resourceId=chat, httpMethod=http_method
+                )
         self.apigw.put_method(
             restApiId=api_id,
             resourceId=chat,
