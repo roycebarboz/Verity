@@ -1,9 +1,10 @@
 // The Chat API handler: a verified Customer posts a message and gets the Harness's reply as
 // Server-Sent Events. The Customer comes only from the Cognito authorizer's claims.
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const CORS = { 'Access-Control-Allow-Origin': '*' } // bearer-token auth, no cookies
+const ASSERTION_TTL_SECONDS = 10 * 60 // outlasts one Harness turn, not much more
 const STREAM_ERRORS = ['validationException', 'internalServerException', 'runtimeClientError']
 
 export function customerFrom(event) {
@@ -16,6 +17,20 @@ export function customerFrom(event) {
 // Customer's Conversation ID lands in a different session, never theirs.
 export function sessionFor(customerId, conversationId) {
   return createHash('sha256').update(`${customerId}\n${conversationId}`).digest('hex')
+}
+
+// The identity assertion: a compact HS256 JWT naming the Customer (`sub`) and the Conversation
+// (`cid`). The data Lambdas verify it and use only the Customer it names.
+export function signAssertion({ customerId, conversationId, key, now = Date.now() }) {
+  const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+  const iat = Math.floor(now / 1000)
+  const input = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({
+    sub: customerId,
+    cid: conversationId,
+    iat,
+    exp: iat + ASSERTION_TTL_SECONDS,
+  })}`
+  return `${input}.${createHmac('sha256', key).update(input).digest('base64url')}`
 }
 
 export function frame(event, data) {
@@ -33,9 +48,10 @@ function parseBody(event) {
 
 /**
  * @param harness  `{ invoke(request) -> AsyncIterable }`, the Harness stream events
+ * @param identityKey  `async () => string`, the key the identity assertions are signed with
  * @param open     wraps the response stream with its status and headers (identity in tests)
  */
-export function createChatHandler({ harness, open = (stream) => stream }) {
+export function createChatHandler({ harness, identityKey, open = (stream) => stream }) {
   function refuse(stream, statusCode, message) {
     const out = open(stream, { statusCode, headers: { ...CORS, 'Content-Type': 'application/json' } })
     out.write(JSON.stringify({ message }))
@@ -60,10 +76,16 @@ export function createChatHandler({ harness, open = (stream) => stream }) {
     })
     out.write(frame('conversation', { conversation_id: conversationId }))
     try {
+      const assertion = signAssertion({ customerId, conversationId, key: await identityKey() })
       const events = harness.invoke({
         actorId: customerId,
         runtimeSessionId: sessionFor(customerId, conversationId),
-        messages: [{ role: 'user', content: [{ text: message }] }],
+        messages: [
+          {
+            role: 'user',
+            content: [{ text: message }, { text: `[identity assertion] ${assertion}` }],
+          },
+        ],
       })
       for await (const e of events) {
         const failed = STREAM_ERRORS.find((k) => k in e)

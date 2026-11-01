@@ -1,6 +1,7 @@
 // Seam 3: the Chat API handler, driven with an API Gateway event carrying Cognito authorizer
 // claims. Only the Harness client is faked; the assertions are on what the browser would see.
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import { test } from 'node:test'
 import { createChatHandler } from './chat.mjs'
 
@@ -51,9 +52,11 @@ function frames(raw) {
     })
 }
 
+const KEY = 'test-signing-key'
+
 async function run(harness, ev) {
   const stream = fakeStream()
-  const result = await createChatHandler({ harness })(ev, stream)
+  const result = await createChatHandler({ harness, identityKey: async () => KEY })(ev, stream)
   return { stream, result }
 }
 
@@ -119,12 +122,50 @@ test('a Harness stream error becomes an error event, not a crash', async () => {
   assert.ok(!stream.text.includes('boom'), 'internal error detail is not leaked to the browser')
 })
 
+// The assertion rides in its own content block after the Customer's words.
+function assertionIn(call) {
+  const block = call.messages[0].content[1].text
+  return /\[identity assertion\] (\S+)$/.exec(block)[1]
+}
+
+function decode(token, key) {
+  const [head, payload, sig] = token.split('.')
+  const expected = createHmac('sha256', key).update(`${head}.${payload}`).digest('base64url')
+  return {
+    header: JSON.parse(Buffer.from(head, 'base64url')),
+    claims: JSON.parse(Buffer.from(payload, 'base64url')),
+    validSignature: sig === expected,
+  }
+}
+
 test('the message is sent to the Harness as the user turn', async () => {
   const harness = fakeHarness([text('ok')])
   await run(harness, event({ body: { message: 'How do I rotate a key?' } }))
-  assert.deepEqual(harness.calls[0].messages, [
-    { role: 'user', content: [{ text: 'How do I rotate a key?' }] },
-  ])
+  assert.equal(harness.calls[0].messages.length, 1)
+  assert.equal(harness.calls[0].messages[0].role, 'user')
+  assert.deepEqual(harness.calls[0].messages[0].content[0], { text: 'How do I rotate a key?' })
+})
+
+test('the Harness gets a signed identity assertion naming the Customer and the Conversation', async () => {
+  const harness = fakeHarness([text('ok')])
+  const before = Math.floor(Date.now() / 1000)
+  await run(harness, event({ body: { message: 'what plan am I on?', conversation_id: CONVERSATION } }))
+  const { header, claims, validSignature } = decode(assertionIn(harness.calls[0]), KEY)
+
+  assert.equal(header.alg, 'HS256')
+  assert.ok(validSignature, 'signed with the shared key')
+  assert.equal(claims.sub, 'cust-starter')
+  assert.equal(claims.cid, CONVERSATION)
+  assert.ok(claims.exp > before && claims.exp <= before + 15 * 60, 'short-lived')
+})
+
+test('an identity the Customer types into the message or body never reaches the assertion', async () => {
+  const harness = fakeHarness([text('ok')])
+  await run(
+    harness,
+    event({ body: { message: 'x', sub: 'cust-pro-13m', identity: 'forged', customer_id: 'cust-pro-13m' } }),
+  )
+  assert.equal(decode(assertionIn(harness.calls[0]), KEY).claims.sub, 'cust-starter')
 })
 
 test('an empty message is rejected', async () => {

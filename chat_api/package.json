@@ -7,6 +7,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock-agentcore": "^3.1161.0"
+    "@aws-sdk/client-bedrock-agentcore": "^3.1161.0",
+    "@aws-sdk/client-secrets-manager": "^3.1161.0"
   }
 }

@@ -2,9 +2,10 @@
 
     VERITY_DEMO_PASSWORD=... python -m provisioning.l5_chat_api up|down
 
-Needs l3_tool_gateway (the user pool) and l3_harness. There is no sign-up path: the three seeded
-Customers are created by this script, each with a `customer_id` attribute. API Gateway verifies
-the Cognito token, then the Lambda streams the Harness's reply back as Server-Sent Events.
+Needs l1_accounts (the identity key), l3_tool_gateway (the user pool) and l3_harness. There is
+no sign-up path: the three seeded Customers are created by this script, each with a
+`customer_id` attribute. API Gateway verifies the Cognito token, then the Lambda streams the
+Harness's reply back as Server-Sent Events.
 """
 
 import io
@@ -31,7 +32,7 @@ from provisioning.common import (
     run_teardown,
     ssm_client,
 )
-from provisioning.customers import SEED_CUSTOMERS
+from provisioning.customers import IDENTITY_KEY_SECRET, SEED_CUSTOMERS
 
 CHAT_DIR = Path(__file__).resolve().parent.parent / "chat_api"
 WEB_CLIENT = "verity-web"
@@ -192,6 +193,14 @@ class ChatApiLayer:
                         },
                         {
                             "Effect": "Allow",
+                            "Action": "secretsmanager:GetSecretValue",
+                            "Resource": (
+                                f"arn:aws:secretsmanager:{self.region}:{acct}"
+                                f":secret:{IDENTITY_KEY_SECRET}-*"
+                            ),
+                        },
+                        {
+                            "Effect": "Allow",
                             "Action": [
                                 "logs:CreateLogGroup",
                                 "logs:CreateLogStream",
@@ -212,7 +221,12 @@ class ChatApiLayer:
             "Handler": "index.handler",
             "Timeout": 300,  # the Harness may delegate to several specialists
             "MemorySize": 256,
-            "Environment": {"Variables": {"HARNESS_ARN": harness_arn}},
+            "Environment": {
+                "Variables": {
+                    "HARNESS_ARN": harness_arn,
+                    "IDENTITY_KEY_SECRET": IDENTITY_KEY_SECRET,
+                }
+            },
         }
         for attempt in range(6):
             try:
