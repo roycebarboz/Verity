@@ -184,7 +184,10 @@ class ChatApiLayer:
                     "Statement": [
                         {
                             "Effect": "Allow",
-                            "Action": ["bedrock-agentcore:InvokeHarness"],
+                            "Action": [
+                                "bedrock-agentcore:InvokeHarness",
+                                "bedrock-agentcore:InvokeAgentRuntime",
+                            ],
                             "Resource": [harness_arn, f"{harness_arn}/*"],
                         },
                         {
