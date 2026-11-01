@@ -1,4 +1,5 @@
-"""Layer 2: the OpenAI key (Secrets Manager) and each specialist's model name (SSM).
+"""Layer 2: the OpenAI key (Secrets Manager), each specialist's model name and the Harness's
+Bedrock model ID (SSM).
 
     OPENAI_API_KEY=sk-... python -m provisioning.l2_inference up|down
 
@@ -16,6 +17,7 @@ from provisioning.common import (
     Step,
     delete_param,
     get_param,
+    param_name,
     put_param,
     region,
     run_create,
@@ -24,6 +26,11 @@ from provisioning.common import (
 )
 
 DEFAULT_MODELS = {"knowledge": "openai/gpt-4.1-mini"}
+DEFAULT_HARNESS_MODEL = "us.anthropic.claude-sonnet-4-6"  # a Bedrock model ID, not LiteLLM
+
+
+def harness_model_param() -> str:
+    return param_name("l2", "harness_model_id")
 
 
 def put_secret(secrets, name: str, value: str) -> None:
@@ -60,6 +67,10 @@ def steps(ssm, secrets) -> list[Step]:
         if get_param(ssm, model_param(agent)) is None:  # never clobber an operator's choice
             put_param(ssm, model_param(agent), DEFAULT_MODELS[agent])
 
+    def create_harness_model() -> None:
+        if get_param(ssm, harness_model_param()) is None:  # never clobber an operator's choice
+            put_param(ssm, harness_model_param(), DEFAULT_HARNESS_MODEL)
+
     return [
         Step("OpenAI key", create_key, lambda: delete_secret(secrets, OPENAI_SECRET)),
         *(
@@ -69,6 +80,11 @@ def steps(ssm, secrets) -> list[Step]:
                 lambda agent=agent: delete_param(ssm, model_param(agent)),
             )
             for agent in DEFAULT_MODELS
+        ),
+        Step(
+            "Harness model",
+            create_harness_model,
+            lambda: delete_param(ssm, harness_model_param()),
         ),
     ]
 
