@@ -93,6 +93,10 @@ def seed(aws, customer: str, plan: str, price: str, invoices: list[tuple[str, st
             "billing_cycle": "annual" if plan == "Professional" else "monthly",
             "plan_start_date": "2026-03-01",
             "price": price,
+            "email": f"{customer}@cloudops.example",
+            "phone": "+1 415 555 0134",
+            "address": "12 Mission St, San Francisco, CA 94105",
+            "card_number": "4111 1111 1111 1111",
         }
     )
     for invoice_id, charge_type, amount in invoices:
@@ -129,6 +133,10 @@ def test_returns_the_asserted_customers_plan_and_invoices(seeded):
         "billing_cycle": "annual",
         "plan_start_date": "2026-03-01",
         "price": "5389.20",
+        "email": "cust-pro@cloudops.example",
+        "phone": "+1 415 555 0134",
+        "address": "12 Mission St, San Francisco, CA 94105",
+        "card_number": "4111 1111 1111 1111",
         "invoices": [
             {
                 "invoice_id": "INV-P-1",

@@ -16,8 +16,8 @@ SCHEMA = [
     {
         "name": "check_account_details",
         "description": (
-            "Get the signed-in Customer's own plan, billing cycle, plan start date, price and "
-            "invoices (each with a charge type)."
+            "Get the signed-in Customer's own plan, billing cycle, plan start date, price, "
+            "contact details and invoices (each with a charge type)."
         ),
         "inputSchema": {
             "type": "object",

@@ -27,3 +27,10 @@ def test_every_invoice_has_a_charge_type_and_the_oldest_customer_has_an_overage(
     assert len(ids) == len(set(ids))
     overages = [i for i in invoices if i["charge_type"] == "overage"]
     assert [i["customer_id"] for i in overages] == ["cust-pro-13m"]
+
+
+def test_every_customer_has_contact_details_for_the_guardrail_to_mask():
+    accounts, _ = seed_rows(TODAY)
+
+    for a in accounts:
+        assert all(a[k] for k in ("email", "phone", "address", "card_number")), a["customer_id"]

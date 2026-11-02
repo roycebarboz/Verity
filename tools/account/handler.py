@@ -1,5 +1,7 @@
 """Account tool Lambda behind the Tool gateway: `check_account_details(identity)`.
 
+Contact details come back as stored; the gateway's response interceptor masks them.
+
 The Gateway passes the tool arguments as the event and names the tool in the client context.
 The Customer comes only from the signed `identity` assertion.
 """
@@ -13,7 +15,17 @@ from boto3.dynamodb.conditions import Key
 from tools.identity import InvalidIdentity, verify
 
 INVOICE_FIELDS = ("invoice_id", "charge_type", "amount", "date")
-ACCOUNT_FIELDS = ("customer_id", "plan", "billing_cycle", "plan_start_date", "price")
+ACCOUNT_FIELDS = (
+    "customer_id",
+    "plan",
+    "billing_cycle",
+    "plan_start_date",
+    "price",
+    "email",
+    "phone",
+    "address",
+    "card_number",
+)
 
 
 @cache

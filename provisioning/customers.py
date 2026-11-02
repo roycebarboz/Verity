@@ -25,6 +25,9 @@ class SeedCustomer:
     billing_cycle: str  # "monthly" or "annual"
     months_in: int  # whole months between the plan start and today
     overage: str | None = None  # an overage invoice amount, if the Customer has one
+    phone: str = ""
+    address: str = ""
+    card_number: str = ""  # a test card number, so the Guardrail's masking can be seen
 
 
 SEED_CUSTOMERS = (
@@ -35,6 +38,9 @@ SEED_CUSTOMERS = (
         "Starter",
         "monthly",
         5,
+        phone="+1 415 555 0134",
+        address="12 Mission St, San Francisco, CA 94105",
+        card_number="4111 1111 1111 1111",
     ),
     SeedCustomer(
         "cust-pro-8m",
@@ -43,6 +49,9 @@ SEED_CUSTOMERS = (
         "Professional",
         "annual",
         8,
+        phone="+1 212 555 0172",
+        address="350 5th Ave, New York, NY 10118",
+        card_number="5555 5555 5555 4444",
     ),
     SeedCustomer(
         "cust-pro-13m",
@@ -52,6 +61,9 @@ SEED_CUSTOMERS = (
         "annual",
         13,
         overage="42.50",
+        phone="+1 312 555 0198",
+        address="233 S Wacker Dr, Chicago, IL 60606",
+        card_number="3782 822463 10005",
     ),
 )
 
@@ -85,6 +97,10 @@ def seed_rows(today: date) -> tuple[list[dict], list[dict]]:
                 "billing_cycle": c.billing_cycle,
                 "plan_start_date": start.isoformat(),
                 "price": price,
+                "email": c.email,
+                "phone": c.phone,
+                "address": c.address,
+                "card_number": c.card_number,
             }
         )
         if c.billing_cycle == "annual":  # charged upfront for the year

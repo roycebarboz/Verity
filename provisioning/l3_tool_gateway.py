@@ -302,10 +302,12 @@ class ToolGatewayLayer:
                             "Effect": "Allow",
                             "Action": "lambda:InvokeFunction",
                             # later layers add their tool Lambdas under the same prefix
-                            "Resource": (
+                            "Resource": [
                                 f"arn:aws:lambda:{self.region}:{self.account}"
-                                ":function:verity-*-tools"
-                            ),
+                                ":function:verity-*-tools",
+                                f"arn:aws:lambda:{self.region}:{self.account}"
+                                ":function:verity-*-interceptor",
+                            ],
                         }
                     ],
                 }
@@ -333,8 +335,13 @@ class ToolGatewayLayer:
                 authorizerConfiguration=authorizer,
             )["gatewayId"]
         else:
+            # keep the interceptors a later layer attached
+            interceptors = self.control.get_gateway(gatewayIdentifier=gateway_id).get(
+                "interceptorConfigurations", []
+            )
             self.control.update_gateway(
                 gatewayIdentifier=gateway_id,
+                interceptorConfigurations=interceptors,
                 name=GATEWAY_NAME,
                 roleArn=role_arn,
                 protocolType="MCP",
