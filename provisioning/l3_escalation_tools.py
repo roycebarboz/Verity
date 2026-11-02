@@ -48,7 +48,10 @@ SCHEMA = [
                     "type": "string",
                     "description": "The signed identity assertion, added by the agent's code",
                 },
-                "route": {"type": "string", "enum": ROUTES, "description": "Who takes it over"},
+                "route": {
+                    "type": "string",
+                    "description": f"Who takes it over: one of {', '.join(ROUTES)}",
+                },
                 "summary": {
                     "type": "string",
                     "description": "What the Customer needs, for the human who follows up",
