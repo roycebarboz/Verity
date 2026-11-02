@@ -13,7 +13,11 @@ export default function Chat({ config, onExpired }: { config: AppConfig; onExpir
   const [error, setError] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
 
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: 'smooth' }), [messages])
+  useEffect(() => {
+    // A block body: an effect must return nothing or a cleanup function, and React crashes the
+    // app if it gets anything else (scrollIntoView's return value must not leak out).
+    bottom.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
 
   function append(delta: string) {
     setMessages(prev => {
