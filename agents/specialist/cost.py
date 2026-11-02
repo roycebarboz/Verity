@@ -11,6 +11,8 @@ import logging
 
 import litellm
 
+from agents.specialist.telemetry import MetricsClient
+
 logger = logging.getLogger(__name__)
 
 
@@ -41,8 +43,10 @@ def cost_metrics(response) -> dict[str, float]:
     return metrics
 
 
-def install(ml_app: str) -> None:
-    """Make every `litellm.acompletion` open a Datadog model span carrying its cost."""
+def install(ml_app: str, metrics: MetricsClient | None = None) -> None:
+    """Make every `litellm.acompletion` open a Datadog model span carrying its cost.
+
+    With `metrics`, the cost is also submitted as a per-agent custom metric."""
     from ddtrace.llmobs import LLMObs
 
     original = litellm.acompletion
@@ -51,9 +55,12 @@ def install(ml_app: str) -> None:
 
     @functools.wraps(original)
     async def acompletion(*args, **kwargs):
-        if not LLMObs.enabled:
-            return await original(*args, **kwargs)
         model = kwargs.get("model") or (args[0] if args else "")
+        if not LLMObs.enabled:
+            response = await original(*args, **kwargs)
+            if metrics is not None:
+                metrics.cost(cost_metrics(response), model=model)
+            return response
         try:
             provider = litellm.get_llm_provider(model)[1]
         except Exception:  # unknown to LiteLLM: the span still carries tokens and cost
@@ -61,13 +68,19 @@ def install(ml_app: str) -> None:
         with LLMObs.llm(model_name=model, model_provider=provider, ml_app=ml_app) as span:
             response = await original(*args, **kwargs)
             try:
+                priced = cost_metrics(response)
+                if metrics is not None:
+                    metrics.cost(priced, model=model)
                 LLMObs.annotate(
                     span=span,
                     input_data=kwargs.get("messages"),
                     output_data=[
-                        {"role": "assistant", "content": response.choices[0].message.content or ""}
+                        {
+                            "role": "assistant",
+                            "content": response.choices[0].message.content or "",
+                        }
                     ],
-                    metrics=cost_metrics(response),
+                    metrics=priced,
                 )
             except Exception as exc:  # telemetry must never break the agent
                 logger.warning("could not annotate model span: %s", exc)

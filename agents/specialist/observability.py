@@ -10,6 +10,8 @@ import json
 import logging
 import os
 
+from agents.specialist.telemetry import BLOCKED_KEY, SPAN_CONTEXT_KEY
+
 logger = logging.getLogger(__name__)
 
 ML_APP = os.environ.get("DD_LLMOBS_ML_APP", "verity")
@@ -66,10 +68,13 @@ class LLMObsAgentHooks:
         try:
             span = self._llmobs._instance._start_span("agent", name=self._name, ml_app=ML_APP)
             event.invocation_state[_AGENT_SPAN] = span
+            event.invocation_state[SPAN_CONTEXT_KEY] = self._llmobs.export_span(span=span)
             messages = getattr(event, "messages", None) or event.agent.messages
             user = next((m for m in reversed(messages or []) if m.get("role") == "user"), None)
             self._llmobs.annotate(
-                span=span, input_data=_text(user and user.get("content")), tags=self._tags
+                span=span,
+                input_data=_text(user and user.get("content")),
+                tags=self._tags,
             )
         except Exception as exc:
             logger.warning("LLMObs before_invocation failed: %s", exc)
@@ -81,6 +86,8 @@ class LLMObsAgentHooks:
         try:
             message = getattr(getattr(event, "result", None), "message", None) or {}
             self._llmobs.annotate(span=span, output_data=_text(message.get("content")))
+            if event.invocation_state.get(BLOCKED_KEY):  # a verdict, not a quality failure
+                self._llmobs.annotate(span=span, tags={"outcome": "blocked"})
         except Exception as exc:
             logger.warning("LLMObs after_invocation failed: %s", exc)
         finally:

@@ -6,8 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Per-agent cost (from LiteLLM) and latency are submitted as custom metrics
-- [ ] Monitors exist for latency and error rate, plus a 99% SLO over 7 days
-- [ ] A grounding judge scores whether each reply is supported by the knowledge-base content it used; Datadog managed evaluations are enabled
-- [ ] AI Guard blocks are recorded as blocked, not as quality failures
-- [ ] Everything is created by provisioning scripts with teardown and works with the optional flags off
+- [x] Per-agent cost (from LiteLLM) and latency are submitted as custom metrics
+- [x] Monitors exist for latency and error rate, plus a 99% SLO over 7 days
+- [x] A grounding judge scores whether each reply is supported by the knowledge-base content it used
+- [ ] Datadog managed evaluations are enabled (no documented API: manual step printed by `l6_datadog_monitors up`)
+- [x] AI Guard blocks are recorded as blocked, not as quality failures (ticket 11's hook must set `invocation_state["verity_blocked"]`)
+- [x] Everything is created by provisioning scripts with teardown and works with the optional flags off

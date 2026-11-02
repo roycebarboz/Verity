@@ -17,7 +17,7 @@ from strands import Agent
 from strands.models.litellm import LiteLLMModel
 from strands.multiagent.a2a import A2AServer
 
-from agents.specialist import cost, observability
+from agents.specialist import cost, grounding, observability, telemetry
 from agents.specialist.config import SpecialistConfig, load_config
 from agents.specialist.gateway import GatewayClient
 
@@ -42,19 +42,34 @@ def build_app(
     description: str,
     skills: list[AgentSkill],
     make_tools: Callable[[GatewayClient], list],
+    grounding_tools: frozenset[str] = frozenset(),
 ) -> FastAPI:
     config = load_from_aws(agent)
     # LiteLLM reads the provider key from the environment; it came from Secrets Manager.
     os.environ["OPENAI_API_KEY"] = config.openai_api_key
 
     hooks = []
-    if os.environ.get("LLMOBS_ENABLED", "").lower() == "true" and observability.enable_llmobs():
-        cost.install(observability.ML_APP)
+    metrics = telemetry.from_env(agent)
+    if metrics is not None:
+        hooks.append(telemetry.MetricsHooks(metrics))
+    llmobs = (
+        os.environ.get("LLMOBS_ENABLED", "").lower() == "true" and observability.enable_llmobs()
+    )
+    if llmobs or metrics is not None:
+        cost.install(observability.ML_APP, metrics)
+    if llmobs:
+        tags = {"agent": display_name, "prompt_version": config.prompt_version}
         hooks.append(
             observability.LLMObsAgentHooks(
                 agent_name=display_name, prompt_version=config.prompt_version
             )
         )
+        if grounding_tools:
+            hooks.append(
+                grounding.GroundingHooks(
+                    source_tools=grounding_tools, ml_app=observability.ML_APP, tags=tags
+                )
+            )
 
     gateway = GatewayClient(
         url=config.gateway_url,
@@ -71,7 +86,12 @@ def build_app(
         description=description,
         hooks=hooks,
     )
-    logger.info("%s ready: model=%s prompt=%s", display_name, config.model, config.prompt_version)
+    logger.info(
+        "%s ready: model=%s prompt=%s",
+        display_name,
+        config.model,
+        config.prompt_version,
+    )
 
     a2a = A2AServer(
         agent=strands_agent,

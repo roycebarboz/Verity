@@ -87,6 +87,7 @@ def create_app():
         description=DESCRIPTION,
         skills=SKILLS,
         make_tools=make_tools,
+        grounding_tools=frozenset({"refund_policy"}),
     )
 
 
