@@ -53,6 +53,7 @@ def aws(monkeypatch: pytest.MonkeyPatch):
         "AWS_DEFAULT_REGION": "us-east-1",
         "ACCOUNTS_TABLE": "accounts",
         "INVOICES_TABLE": "invoices",
+        "REFUNDS_TABLE": "refunds",
         "IDENTITY_KEY_SECRET": SECRET_ID,
         "KB_ID": KB_ID,
     }.items():
@@ -79,8 +80,20 @@ def aws(monkeypatch: pytest.MonkeyPatch):
             ],
             BillingMode="PAY_PER_REQUEST",
         )
+        refunds = db.create_table(
+            TableName="refunds",
+            KeySchema=[
+                {"AttributeName": "customer_id", "KeyType": "HASH"},
+                {"AttributeName": "refund_id", "KeyType": "RANGE"},
+            ],
+            AttributeDefinitions=[
+                {"AttributeName": "customer_id", "AttributeType": "S"},
+                {"AttributeName": "refund_id", "AttributeType": "S"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
         handler._signing_key.cache_clear()
-        yield SimpleNamespace(accounts=accounts, invoices=invoices)
+        yield SimpleNamespace(accounts=accounts, invoices=invoices, refunds=refunds)
         handler._signing_key.cache_clear()
 
 
@@ -288,3 +301,108 @@ def test_refund_policy_returns_only_policy_documents(bedrock):
 def test_refund_policy_requires_a_question(bedrock):
     result = handler.lambda_handler({"question": "  "}, gateway_context("refund_policy"))
     assert result == {"error": "question is required"}
+
+
+# ---- process_refund ---------------------------------------------------------------------------
+
+
+def process(customer: str | None = "cust-pro-8m", **args) -> dict:
+    event = {
+        "identity": assertion(customer),
+        "months": 4,
+        "amount": "1796.40",
+        "reason": "Customer confirmed the refund",
+        **args,
+    }
+    return handler.lambda_handler(event, gateway_context("process_refund"))
+
+
+def test_an_eligible_customer_confirming_gets_a_refund_recorded(aws):
+    add_account(aws, "cust-pro-8m")
+
+    result = process()
+
+    assert result["refund_id"].startswith("RF-")
+    assert result["amount"] == "1796.40"
+    assert "5-10 business days" in result["expected_timing"]
+    rows = aws.refunds.scan()["Items"]
+    assert len(rows) == 1
+    assert rows[0]["customer_id"] == "cust-pro-8m"
+    assert rows[0]["refund_id"] == result["refund_id"]
+    assert rows[0]["months"] == 4
+    assert rows[0]["amount"] == "1796.40"
+    assert rows[0]["reason"] == "Customer confirmed the refund"
+
+
+def test_a_wrong_amount_is_refused_and_nothing_is_written(aws):
+    add_account(aws, "cust-pro-8m")
+
+    result = process(amount="5389.20")
+
+    assert set(result) == {"error"}
+    assert "1796.40" in result["error"]
+    assert aws.refunds.scan()["Items"] == []
+
+
+def test_months_that_differ_from_the_unused_months_are_refused(aws):
+    add_account(aws, "cust-pro-8m")
+
+    result = process(months=12, amount="5389.20")  # self-consistent, but not the unused months
+
+    assert set(result) == {"error"}
+    assert aws.refunds.scan()["Items"] == []
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"billing_cycle": "monthly", "price": "499.00"}, id="monthly plan"),
+        pytest.param({"plan_start_date": "2025-10-01"}, id="outside the window"),
+        pytest.param({"suspended": True}, id="suspended"),
+    ],
+)
+def test_an_ineligible_customer_is_refused_and_nothing_is_written(aws, overrides):
+    add_account(aws, "cust-pro-8m", **overrides)
+
+    result = process()
+
+    assert set(result) == {"error"}
+    assert aws.refunds.scan()["Items"] == []
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        pytest.param({"identity": None}, id="missing"),
+        pytest.param({"identity": "cust-pro-8m"}, id="not an assertion"),
+        pytest.param({"identity": assertion(exp_in=-10)}, id="expired"),
+        pytest.param({"identity": assertion(key="other-key")}, id="forged signature"),
+    ],
+)
+def test_a_bad_assertion_is_refused_and_nothing_is_written(aws, event):
+    add_account(aws, "cust-pro-8m")
+    args = {"months": 4, "amount": "1796.40", "reason": "Customer confirmed the refund", **event}
+
+    result = handler.lambda_handler(args, gateway_context("process_refund"))
+
+    assert set(result) == {"error"}
+    assert aws.refunds.scan()["Items"] == []
+
+
+def test_a_refund_without_a_reason_is_refused(aws):
+    add_account(aws, "cust-pro-8m")
+
+    result = process(reason="  ")
+
+    assert set(result) == {"error"}
+    assert aws.refunds.scan()["Items"] == []
+
+
+def test_a_second_refund_for_the_same_customer_is_refused(aws):
+    add_account(aws, "cust-pro-8m")
+    process()
+
+    result = process()
+
+    assert set(result) == {"error"}
+    assert len(aws.refunds.scan()["Items"]) == 1

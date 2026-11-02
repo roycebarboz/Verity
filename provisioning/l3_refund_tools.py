@@ -4,13 +4,13 @@
 
 Needs l1_knowledge_base, l1_accounts and l3_tool_gateway. `check_eligible` verifies the identity
 assertion and reads only the Customer named in it; `refund_policy` retrieves from the policy
-documents in the Knowledge Base.
+documents in the Knowledge Base; `process_refund` re-checks eligibility and records the Refund.
 """
 
 import sys
 
 from provisioning.common import run_create, run_teardown
-from provisioning.customers import ACCOUNTS_TABLE
+from provisioning.customers import ACCOUNTS_TABLE, REFUNDS_TABLE
 from provisioning.l3_data_tools import ToolsLayer, ToolsSpec
 
 SCHEMA = [
@@ -50,6 +50,37 @@ SCHEMA = [
             "required": ["identity"],
         },
     },
+    {
+        "name": "process_refund",
+        "description": (
+            "Record a refund for the signed-in Customer. Only call this after the Customer has "
+            "explicitly confirmed the refund. Re-checks eligibility and refuses unless months "
+            "and amount are exactly what check_eligible returned. Returns the refund ID, the "
+            "amount and when it will arrive."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "identity": {
+                    "type": "string",
+                    "description": "The identity assertion from the request, passed unchanged",
+                },
+                "months": {
+                    "type": "integer",
+                    "description": "The unused full months, as check_eligible returned them",
+                },
+                "amount": {
+                    "type": "string",
+                    "description": "The refund amount, as check_eligible returned it",
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "Why the refund is being made, in a short sentence",
+                },
+            },
+            "required": ["identity", "months", "amount", "reason"],
+        },
+    },
 ]
 
 
@@ -59,16 +90,21 @@ def _statements(reg: str, acct: str) -> list:
             "Effect": "Allow",
             "Action": "dynamodb:GetItem",
             "Resource": f"arn:aws:dynamodb:{reg}:{acct}:table/{ACCOUNTS_TABLE}",
-        }
+        },
+        {
+            "Effect": "Allow",
+            "Action": ["dynamodb:PutItem", "dynamodb:Query"],
+            "Resource": f"arn:aws:dynamodb:{reg}:{acct}:table/{REFUNDS_TABLE}",
+        },
     ]
 
 
 SPEC = ToolsSpec(
     key="refund",
-    description="Refund policy lookup and the signed-in Customer's refund eligibility",
+    description="Refund policy lookup, refund eligibility and recording a confirmed refund",
     schema=SCHEMA,
     statements=_statements,
-    env={"ACCOUNTS_TABLE": ACCOUNTS_TABLE},
+    env={"ACCOUNTS_TABLE": ACCOUNTS_TABLE, "REFUNDS_TABLE": REFUNDS_TABLE},
     kb=True,
 )
 

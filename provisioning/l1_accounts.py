@@ -1,4 +1,5 @@
-"""Layer 1: the Accounts and Invoices tables, the seeded Customers' data, and the identity key.
+"""Layer 1: the Accounts, Invoices and Refunds tables, the seeded Customers' data and the
+identity key.
 
     python -m provisioning.l1_accounts up|down
 
@@ -17,6 +18,7 @@ from provisioning.customers import (
     ACCOUNTS_TABLE,
     IDENTITY_KEY_SECRET,
     INVOICES_TABLE,
+    REFUNDS_TABLE,
     seed_rows,
 )
 from provisioning.l2_inference import delete_secret, secret_exists
@@ -24,6 +26,7 @@ from provisioning.l2_inference import delete_secret, secret_exists
 TABLES = {
     ACCOUNTS_TABLE: [("customer_id", "HASH")],
     INVOICES_TABLE: [("customer_id", "HASH"), ("invoice_id", "RANGE")],
+    REFUNDS_TABLE: [("customer_id", "HASH"), ("refund_id", "RANGE")],
 }
 
 
