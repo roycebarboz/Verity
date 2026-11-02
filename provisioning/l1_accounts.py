@@ -1,4 +1,4 @@
-"""Layer 1: the Accounts, Invoices and Refunds tables, the seeded Customers' data and the
+"""Layer 1: the Accounts, Invoices, Refunds, Escalations and Conversations tables, the seeded Customers' data and the
 identity key.
 
     python -m provisioning.l1_accounts up|down
@@ -16,6 +16,8 @@ import boto3
 from provisioning.common import Step, region, run_create, run_teardown
 from provisioning.customers import (
     ACCOUNTS_TABLE,
+    CONVERSATIONS_TABLE,
+    ESCALATIONS_TABLE,
     IDENTITY_KEY_SECRET,
     INVOICES_TABLE,
     REFUNDS_TABLE,
@@ -27,6 +29,8 @@ TABLES = {
     ACCOUNTS_TABLE: [("customer_id", "HASH")],
     INVOICES_TABLE: [("customer_id", "HASH"), ("invoice_id", "RANGE")],
     REFUNDS_TABLE: [("customer_id", "HASH"), ("refund_id", "RANGE")],
+    ESCALATIONS_TABLE: [("customer_id", "HASH"), ("escalation_id", "RANGE")],
+    CONVERSATIONS_TABLE: [("customer_id", "HASH"), ("conversation_id", "RANGE")],
 }
 
 

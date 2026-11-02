@@ -9,6 +9,7 @@ export default function Chat({ config, onExpired }: { config: AppConfig; onExpir
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [input, setInput] = useState('')
+  const [closed, setClosed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
@@ -30,12 +31,13 @@ export default function Chat({ config, onExpired }: { config: AppConfig; onExpir
     setMessages([])
     setConversationId(null) // the next message starts a fresh Conversation
     setError(null)
+    setClosed(false)
   }
 
   async function send(e: FormEvent) {
     e.preventDefault()
     const message = input.trim()
-    if (!message || busy) return
+    if (!message || busy || closed) return
     setInput('')
     setError(null)
     setBusy(true)
@@ -49,10 +51,16 @@ export default function Chat({ config, onExpired }: { config: AppConfig; onExpir
         body: JSON.stringify({ message, conversation_id: conversationId }),
       })
       if (res.status === 401) return onExpired(EXPIRED)
+      if (res.status === 409) {
+        // The Conversation was closed by an Escalation: nothing was sent to Verity.
+        setMessages(prev => prev.slice(0, -2))
+        return setClosed(true)
+      }
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
       for await (const ev of readEvents(res.body)) {
         if (ev.event === 'conversation') setConversationId(ev.data.conversation_id)
         else if (ev.event === 'delta') append(ev.data.text)
+        else if (ev.event === 'closed') setClosed(true)
         else if (ev.event === 'error') setError(ev.data.message)
       }
     } catch {
@@ -98,6 +106,16 @@ export default function Chat({ config, onExpired }: { config: AppConfig; onExpir
         </div>
       </main>
 
+      {closed ? (
+        <div className="border-t border-outline-variant px-6 py-4 max-w-2xl w-full mx-auto flex flex-col items-center gap-3">
+          <p className="text-on-surface-variant">
+            This conversation is closed. A member of the CloudOps team will follow up with you.
+          </p>
+          <button className="bg-primary-container text-on-primary rounded-lg px-4 py-2 font-semibold" onClick={newConversation}>
+            New conversation
+          </button>
+        </div>
+      ) : (
       <form onSubmit={send} className="border-t border-outline-variant px-6 py-4 flex gap-3 max-w-2xl w-full mx-auto">
         <input
           className="flex-1 border border-outline-variant rounded-lg px-3 py-2"
@@ -109,6 +127,7 @@ export default function Chat({ config, onExpired }: { config: AppConfig; onExpir
           Send
         </button>
       </form>
+      )}
     </div>
   )
 }

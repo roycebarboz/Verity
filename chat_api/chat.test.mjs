@@ -54,9 +54,14 @@ function frames(raw) {
 
 const KEY = 'test-signing-key'
 
-async function run(harness, ev) {
+// `closed` is the set of "customer/conversation" pairs the Escalation agent has closed.
+function fakeConversations(closed = new Set()) {
+  return { closed, isClosed: async (customerId, conversationId) => closed.has(`${customerId}/${conversationId}`) }
+}
+
+async function run(harness, ev, conversations = fakeConversations()) {
   const stream = fakeStream()
-  const result = await createChatHandler({ harness, identityKey: async () => KEY })(ev, stream)
+  const result = await createChatHandler({ harness, identityKey: async () => KEY, conversations })(ev, stream)
   return { stream, result }
 }
 
@@ -181,4 +186,47 @@ test('an empty message is rejected', async () => {
   const { result } = await run(harness, event({ body: { message: '  ' } }))
   assert.equal(result.statusCode, 400)
   assert.equal(harness.calls.length, 0)
+})
+
+test('a message to a closed Conversation is refused as closed and the Harness is not called', async () => {
+  const harness = fakeHarness([text('ok')])
+  const conversations = fakeConversations(new Set([`cust-starter/${CONVERSATION}`]))
+  const { stream, result } = await run(
+    harness,
+    event({ body: { message: 'one more thing', conversation_id: CONVERSATION } }),
+    conversations,
+  )
+  assert.equal(result.statusCode, 409)
+  assert.equal(JSON.parse(stream.text).closed, true)
+  assert.equal(harness.calls.length, 0)
+})
+
+test('another Customer\'s closed Conversation does not close this Customer\'s', async () => {
+  const harness = fakeHarness([text('ok')])
+  const conversations = fakeConversations(new Set([`cust-pro-8m/${CONVERSATION}`]))
+  const { result } = await run(
+    harness,
+    event({ body: { message: 'hi', conversation_id: CONVERSATION } }),
+    conversations,
+  )
+  assert.equal(result.statusCode, 200)
+  assert.equal(harness.calls.length, 1)
+})
+
+test('a turn that ends in an Escalation tells the browser the Conversation is now closed', async () => {
+  const conversations = fakeConversations()
+  const harness = {
+    calls: [],
+    async *invoke(request) {
+      this.calls.push(request)
+      yield text('A human will follow up.')
+      conversations.closed.add(`cust-starter/${CONVERSATION}`) // the Escalation agent's tool ran
+    },
+  }
+  const { stream } = await run(
+    harness,
+    event({ body: { message: 'my cluster is down, get me a person', conversation_id: CONVERSATION } }),
+    conversations,
+  )
+  assert.deepEqual(frames(stream.text).map((f) => f.event), ['conversation', 'delta', 'closed', 'done'])
 })

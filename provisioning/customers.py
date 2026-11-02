@@ -6,6 +6,9 @@ from datetime import date
 ACCOUNTS_TABLE = "verity-accounts"
 INVOICES_TABLE = "verity-invoices"
 REFUNDS_TABLE = "verity-refunds"
+ESCALATIONS_TABLE = "verity-escalations"
+# One row per Conversation an Escalation has closed; the Chat API refuses messages to these.
+CONVERSATIONS_TABLE = "verity-conversations"
 # Signs the identity assertions the Chat API issues; the data Lambdas verify with it.
 IDENTITY_KEY_SECRET = "verity/identity_signing_key"
 

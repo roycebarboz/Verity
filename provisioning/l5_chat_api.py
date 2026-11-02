@@ -2,7 +2,7 @@
 
     VERITY_DEMO_PASSWORD=... python -m provisioning.l5_chat_api up|down
 
-Needs l1_accounts (the identity key), l3_tool_gateway (the user pool) and l3_harness. There is
+Needs l1_accounts (the identity key and the Conversations table), l3_tool_gateway (the user pool) and l3_harness. There is
 no sign-up path: the three seeded Customers are created by this script, each with a
 `customer_id` attribute. API Gateway verifies the Cognito token, then the Lambda streams the
 Harness's reply back as Server-Sent Events.
@@ -32,7 +32,7 @@ from provisioning.common import (
     run_teardown,
     ssm_client,
 )
-from provisioning.customers import IDENTITY_KEY_SECRET, SEED_CUSTOMERS
+from provisioning.customers import CONVERSATIONS_TABLE, IDENTITY_KEY_SECRET, SEED_CUSTOMERS
 
 CHAT_DIR = Path(__file__).resolve().parent.parent / "chat_api"
 WEB_CLIENT = "verity-web"
@@ -201,6 +201,14 @@ class ChatApiLayer:
                         },
                         {
                             "Effect": "Allow",
+                            "Action": "dynamodb:GetItem",
+                            "Resource": (
+                                f"arn:aws:dynamodb:{self.region}:{acct}"
+                                f":table/{CONVERSATIONS_TABLE}"
+                            ),
+                        },
+                        {
+                            "Effect": "Allow",
                             "Action": [
                                 "logs:CreateLogGroup",
                                 "logs:CreateLogStream",
@@ -225,6 +233,7 @@ class ChatApiLayer:
                 "Variables": {
                     "HARNESS_ARN": harness_arn,
                     "IDENTITY_KEY_SECRET": IDENTITY_KEY_SECRET,
+                    "CONVERSATIONS_TABLE": CONVERSATIONS_TABLE,
                 }
             },
         }

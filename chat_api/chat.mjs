@@ -49,12 +49,14 @@ function parseBody(event) {
 /**
  * @param harness  `{ invoke(request) -> AsyncIterable }`, the Harness stream events
  * @param identityKey  `async () => string`, the key the identity assertions are signed with
+ * @param conversations  `{ isClosed(customerId, conversationId) -> Promise<boolean> }`; an
+ *                       Escalation closes a Conversation and a closed one takes no more messages
  * @param open     wraps the response stream with its status and headers (identity in tests)
  */
-export function createChatHandler({ harness, identityKey, open = (stream) => stream }) {
-  function refuse(stream, statusCode, message) {
+export function createChatHandler({ harness, identityKey, conversations, open = (stream) => stream }) {
+  function refuse(stream, statusCode, message, extra = {}) {
     const out = open(stream, { statusCode, headers: { ...CORS, 'Content-Type': 'application/json' } })
-    out.write(JSON.stringify({ message }))
+    out.write(JSON.stringify({ message, ...extra }))
     out.end()
     return { statusCode }
   }
@@ -68,7 +70,11 @@ export function createChatHandler({ harness, identityKey, open = (stream) => str
     if (!message) return refuse(stream, 400, 'Message is required')
 
     // No (valid) conversation_id means a New conversation: mint one.
-    const conversationId = UUID.test(body.conversation_id ?? '') ? body.conversation_id : randomUUID()
+    const known = UUID.test(body.conversation_id ?? '')
+    const conversationId = known ? body.conversation_id : randomUUID()
+    if (known && (await conversations.isClosed(customerId, conversationId))) {
+      return refuse(stream, 409, 'This conversation is closed. Start a new conversation.', { closed: true })
+    }
 
     const out = open(stream, {
       statusCode: 200,
@@ -91,6 +97,8 @@ export function createChatHandler({ harness, identityKey, open = (stream) => str
         const text = e.contentBlockDelta?.delta?.text
         if (text) out.write(frame('delta', { text }))
       }
+      // The turn may have ended in an Escalation; tell the browser so it stops taking messages.
+      if (await conversations.isClosed(customerId, conversationId)) out.write(frame('closed', {}))
       out.write(frame('done', {}))
     } catch (err) {
       console.error('harness invocation failed', err)

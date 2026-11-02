@@ -20,8 +20,8 @@ def _unb64(part: str) -> bytes:
     return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
 
 
-def verify(token: str | None, key: str, now: float | None = None) -> str:
-    """The Customer ID the assertion names; raises InvalidIdentity if it can't be trusted."""
+def claims_of(token: str | None, key: str, now: float | None = None) -> dict:
+    """The claims of a trusted assertion; raises InvalidIdentity if it can't be trusted."""
     try:
         head, payload, sig = (token or "").split(".")
         header = json.loads(_unb64(head))
@@ -40,4 +40,9 @@ def verify(token: str | None, key: str, now: float | None = None) -> str:
     customer = claims.get("sub")
     if not isinstance(customer, str) or not customer:
         raise InvalidIdentity("identity assertion names no Customer")
-    return customer
+    return claims
+
+
+def verify(token: str | None, key: str, now: float | None = None) -> str:
+    """The Customer ID the assertion names; raises InvalidIdentity if it can't be trusted."""
+    return claims_of(token, key, now)["sub"]
