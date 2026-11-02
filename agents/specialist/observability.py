@@ -66,7 +66,7 @@ class LLMObsAgentHooks:
 
     def _before_invocation(self, event) -> None:
         try:
-            span = self._llmobs._instance._start_span("agent", name=self._name, ml_app=ML_APP)
+            span = self._llmobs.agent(name=self._name, ml_app=ML_APP)
             event.invocation_state[_AGENT_SPAN] = span
             event.invocation_state[SPAN_CONTEXT_KEY] = self._llmobs.export_span(span=span)
             messages = getattr(event, "messages", None) or event.agent.messages
@@ -96,7 +96,7 @@ class LLMObsAgentHooks:
     def _before_tool(self, event) -> None:
         try:
             use = event.tool_use
-            span = self._llmobs._instance._start_span("tool", name=use["name"], ml_app=ML_APP)
+            span = self._llmobs.tool(name=use["name"], ml_app=ML_APP)
             self._llmobs.annotate(span=span, input_data=json.dumps(use.get("input", {})))
             event.invocation_state[_TOOL_SPAN + use.get("toolUseId", "")] = span
         except Exception as exc:
