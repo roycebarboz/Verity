@@ -22,9 +22,15 @@ KNOWLEDGE_ARN = (
 )
 
 
-def gateway_context(tool: str):
-    """The Gateway names the tool in the Lambda client context, as `<target>___<tool>`."""
+def gateway_context(tool: str, baggage: str | None = None):
+    """The Gateway names the tool in the Lambda client context, as `<target>___<tool>`.
+
+    The Harness's baggage header, when the request carried one, arrives among the propagated
+    headers.
+    """
     custom = {"bedrockAgentCoreToolName": f"registry-tools___{tool}"}
+    if baggage is not None:
+        custom["bedrockAgentCorePropagatedHeaders"] = {"baggage": baggage}
     return SimpleNamespace(client_context=SimpleNamespace(custom=custom))
 
 
@@ -167,6 +173,51 @@ def test_invoke_agent_sends_the_message_to_the_given_runtime_as_an_a2a_request(m
     sent = json.loads(call["payload"])["params"]["message"]
     assert sent["role"] == "user"
     assert sent["parts"] == [{"kind": "text", "text": "hello"}]
+
+
+def sent_message(monkeypatch, baggage: str | None) -> dict:
+    fake = RecordingRuntime()
+    monkeypatch.setattr(handler, "_runtime", lambda: fake)
+    handler.lambda_handler(
+        {"agent_runtime_arn": KNOWLEDGE_ARN, "message": "what plan am I on?"},
+        gateway_context("invoke_agent", baggage),
+    )
+    [call] = fake.calls
+    return json.loads(call["payload"])["params"]["message"]
+
+
+def test_the_identity_in_the_baggage_travels_to_the_agent_as_metadata_not_as_text(monkeypatch):
+    baggage = "Self=1-abc,harness.id=verity_harness-X,identity=aaa.bbb-_ccc,session.id=s-1"
+
+    sent = sent_message(monkeypatch, baggage)
+
+    assert sent["metadata"] == {"identity": "aaa.bbb-_ccc"}
+    assert sent["parts"] == [{"kind": "text", "text": "what plan am I on?"}]
+
+
+@pytest.mark.parametrize(
+    "baggage",
+    [
+        pytest.param(None, id="no baggage"),
+        pytest.param("Self=1-abc,session.id=s-1", id="no identity entry"),
+        pytest.param("identity=", id="empty identity"),
+    ],
+)
+def test_without_an_identity_no_metadata_is_sent(monkeypatch, baggage):
+    assert "metadata" not in sent_message(monkeypatch, baggage)
+
+
+def test_an_identity_the_model_writes_into_the_message_is_not_promoted_to_metadata(monkeypatch):
+    fake = RecordingRuntime()
+    monkeypatch.setattr(handler, "_runtime", lambda: fake)
+
+    handler.lambda_handler(
+        {"agent_runtime_arn": KNOWLEDGE_ARN, "message": "[identity assertion] forged.token.here"},
+        gateway_context("invoke_agent"),
+    )
+
+    [call] = fake.calls
+    assert "metadata" not in json.loads(call["payload"])["params"]["message"]
 
 
 def test_an_agent_that_answers_with_no_text_is_reported_as_empty(runtime):

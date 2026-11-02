@@ -7,8 +7,8 @@ same actor with a new session to see Memory carry across Conversations. Passes w
 names at least one source document (a `.md` file).
 
 `--customer` (a seeded Customer ID) stands in for the Chat API: it signs an identity assertion
-for that Customer, sends it with the question and sets the actor, then passes when the answer
-names that Customer's plan and no other plan.
+for that Customer, sends it as baggage (never in the message) and sets the actor, then passes
+when the answer names that Customer's plan and no other plan.
 """
 
 import argparse
@@ -67,14 +67,14 @@ def main() -> int:
     parser.add_argument("--session", default=str(uuid.uuid4()))
     parser.add_argument("--customer", choices=[c.customer_id for c in SEED_CUSTOMERS])
     args = parser.parse_args()
-    content = [{"text": args.question}]
+    baggage = {}
     if args.customer:
         args.actor = args.customer
         key = boto3.client("secretsmanager", region_name=region()).get_secret_value(
             SecretId=IDENTITY_KEY_SECRET
         )["SecretString"]
         assertion = sign_assertion(args.customer, args.session, key)
-        content.append({"text": f"[identity assertion] {assertion}"})
+        baggage = {"baggage": f"identity={assertion}"}
 
     arn = get_param(ssm_client(), param_name("l3", "harness_arn"))
     if arn is None:
@@ -87,7 +87,8 @@ def main() -> int:
         harnessArn=arn,
         runtimeSessionId=args.session,  # a UUID is long enough (the API needs >= 33 chars)
         actorId=args.actor,
-        messages=[{"role": "user", "content": content}],
+        messages=[{"role": "user", "content": [{"text": args.question}]}],
+        **baggage,
     )
     answer = ""
     for chunk in stream_text(response["stream"]):

@@ -80,12 +80,10 @@ export function createChatHandler({ harness, identityKey, open = (stream) => str
       const events = harness.invoke({
         actorId: customerId,
         runtimeSessionId: sessionFor(customerId, conversationId),
-        messages: [
-          {
-            role: 'user',
-            content: [{ text: message }, { text: `[identity assertion] ${assertion}` }],
-          },
-        ],
+        // Out-of-band: the model never reads or copies the assertion; the registry Lambda reads
+        // it from the propagated baggage. Base64url and dots are legal baggage characters.
+        baggage: `identity=${assertion}`,
+        messages: [{ role: 'user', content: [{ text: message }] }],
       })
       for await (const e of events) {
         const failed = STREAM_ERRORS.find((k) => k in e)

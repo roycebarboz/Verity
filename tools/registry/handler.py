@@ -1,6 +1,9 @@
 """Registry Lambda behind the Harness gateway: `search_agents` and `invoke_agent`.
 
 The Gateway passes the tool arguments as the event and names the tool in the client context.
+The Customer's identity assertion never passes through the model: the Chat API sends it as
+baggage on the Harness request, the Gateway propagates that header here, and `invoke_agent`
+hands it to the specialist as A2A message metadata.
 """
 
 import json
@@ -37,6 +40,16 @@ def _runtime_arn(record: dict) -> str:
     return unquote(url.split("/runtimes/")[1].split("/invocations")[0])
 
 
+def _identity(context) -> str | None:
+    """The identity assertion the Chat API attached to the request, if any."""
+    headers = context.client_context.custom.get("bedrockAgentCorePropagatedHeaders") or {}
+    for entry in (headers.get("baggage") or "").split(","):
+        key, _, value = entry.strip().partition("=")
+        if key == "identity" and value:
+            return value
+    return None
+
+
 def search_agents(search_query: str) -> dict:
     response = _registry().search_discoverable_registry_records(
         registryIds=[os.environ["REGISTRY_ID"]], searchQuery=search_query
@@ -62,18 +75,19 @@ def _answer_text(body: str) -> str:
     )
 
 
-def invoke_agent(agent_runtime_arn: str, message: str) -> dict:
+def invoke_agent(agent_runtime_arn: str, message: str, identity: str | None = None) -> dict:
+    a2a_message = {
+        "messageId": str(uuid.uuid4()),
+        "role": "user",
+        "parts": [{"kind": "text", "text": message}],
+    }
+    if identity:
+        a2a_message["metadata"] = {"identity": identity}
     payload = {
         "jsonrpc": "2.0",
         "id": str(uuid.uuid4()),
         "method": "message/send",
-        "params": {
-            "message": {
-                "messageId": str(uuid.uuid4()),
-                "role": "user",
-                "parts": [{"kind": "text", "text": message}],
-            }
-        },
+        "params": {"message": a2a_message},
     }
     try:
         response = _runtime().invoke_agent_runtime(
@@ -99,5 +113,5 @@ def lambda_handler(event, context):
         arn, message = event.get("agent_runtime_arn"), (event.get("message") or "").strip()
         if not arn or not message:
             return {"status": "error", "message": "agent_runtime_arn and message are required"}
-        return invoke_agent(arn, message)
+        return invoke_agent(arn, message, _identity(context))
     return {"status": "error", "message": f"unknown tool: {tool}"}

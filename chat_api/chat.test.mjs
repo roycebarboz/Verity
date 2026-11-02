@@ -122,10 +122,10 @@ test('a Harness stream error becomes an error event, not a crash', async () => {
   assert.ok(!stream.text.includes('boom'), 'internal error detail is not leaked to the browser')
 })
 
-// The assertion rides in its own content block after the Customer's words.
+// The assertion travels out-of-band, in the Harness request's baggage, never in the message
+// the model reads.
 function assertionIn(call) {
-  const block = call.messages[0].content[1].text
-  return /\[identity assertion\] (\S+)$/.exec(block)[1]
+  return /(?:^|,)identity=([^,;]+)/.exec(call.baggage)[1]
 }
 
 function decode(token, key) {
@@ -143,10 +143,18 @@ test('the message is sent to the Harness as the user turn', async () => {
   await run(harness, event({ body: { message: 'How do I rotate a key?' } }))
   assert.equal(harness.calls[0].messages.length, 1)
   assert.equal(harness.calls[0].messages[0].role, 'user')
-  assert.deepEqual(harness.calls[0].messages[0].content[0], { text: 'How do I rotate a key?' })
+  assert.deepEqual(harness.calls[0].messages[0].content, [{ text: 'How do I rotate a key?' }])
 })
 
-test('the Harness gets a signed identity assertion naming the Customer and the Conversation', async () => {
+test('the identity assertion is never written into the message the model reads', async () => {
+  const harness = fakeHarness([text('ok')])
+  await run(harness, event({ body: { message: 'what plan am I on?' } }))
+  const token = assertionIn(harness.calls[0])
+  assert.ok(!JSON.stringify(harness.calls[0].messages).includes(token))
+  assert.ok(!JSON.stringify(harness.calls[0].messages).includes('identity assertion'))
+})
+
+test('the Harness gets a signed identity assertion, as baggage, naming the Customer and the Conversation', async () => {
   const harness = fakeHarness([text('ok')])
   const before = Math.floor(Date.now() / 1000)
   await run(harness, event({ body: { message: 'what plan am I on?', conversation_id: CONVERSATION } }))

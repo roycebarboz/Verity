@@ -1,9 +1,10 @@
 """Account agent: tells a Customer about their own plan, billing cycle and invoices."""
 
 from a2a.types import AgentSkill
-from strands import tool
+from strands import ToolContext, tool
 
 from agents.specialist.gateway import GatewayClient
+from agents.specialist.identity import call_as_customer
 from agents.specialist.server import build_app, serve
 
 AGENT = "account"
@@ -11,16 +12,14 @@ CHECK_ACCOUNT_TOOL = "account-tools___check_account_details"
 
 
 def make_tools(gateway: GatewayClient) -> list:
-    @tool
-    def check_account_details(identity: str) -> dict:
-        """Look up the Customer's own plan, billing cycle, plan start date, price and invoices.
+    @tool(context=True)
+    def check_account_details(tool_context: ToolContext) -> dict:
+        """Look up the signed-in Customer's own plan, billing cycle, plan start date, price and
+        invoices.
 
         Each invoice has a charge type (subscription, overage, setup or add-on).
-
-        Args:
-            identity: The identity assertion from the request, copied exactly and unchanged.
         """
-        return gateway.call_tool(CHECK_ACCOUNT_TOOL, {"identity": identity})
+        return call_as_customer(gateway, CHECK_ACCOUNT_TOOL, tool_context)
 
     return [check_account_details]
 
@@ -39,8 +38,8 @@ SKILLS = [
 ]
 
 DESCRIPTION = (
-    "Looks up the signed-in Customer's own plan, billing cycle and invoices. Needs the identity "
-    "assertion from the request, passed along unchanged."
+    "Looks up the signed-in Customer's own plan, billing cycle and invoices. Only works "
+    "for the Customer signed in to the Conversation."
 )
 
 

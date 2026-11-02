@@ -1,9 +1,10 @@
 """Refund agent: answers policy questions, checks eligibility, records confirmed Refunds."""
 
 from a2a.types import AgentSkill
-from strands import tool
+from strands import ToolContext, tool
 
 from agents.specialist.gateway import GatewayClient
+from agents.specialist.identity import call_as_customer
 from agents.specialist.server import build_app, serve
 
 AGENT = "refund"
@@ -25,34 +26,32 @@ def make_tools(gateway: GatewayClient) -> list:
         """
         return gateway.call_tool(REFUND_POLICY_TOOL, {"question": question})
 
-    @tool
-    def check_eligible(identity: str) -> dict:
-        """Check whether the Customer can get a refund under the refund policy.
+    @tool(context=True)
+    def check_eligible(tool_context: ToolContext) -> dict:
+        """Check whether the signed-in Customer can get a refund under the refund policy.
 
         Returns whether they are eligible, the reason, the unused full months remaining, the
         annual price and, when eligible, the refund amount.
-
-        Args:
-            identity: The identity assertion from the request, copied exactly and unchanged.
         """
-        return gateway.call_tool(CHECK_ELIGIBLE_TOOL, {"identity": identity})
+        return call_as_customer(gateway, CHECK_ELIGIBLE_TOOL, tool_context)
 
-    @tool
-    def process_refund(identity: str, months: int, amount: str, reason: str) -> dict:
+    @tool(context=True)
+    def process_refund(months: int, amount: str, reason: str, tool_context: ToolContext) -> dict:
         """Record a refund for the Customer. Only call this after they have explicitly confirmed.
 
         The tool re-checks eligibility and refuses unless months and amount are exactly what
         check_eligible returned. Returns the refund ID, the amount and when it will arrive.
 
         Args:
-            identity: The identity assertion from the request, copied exactly and unchanged.
             months: The unused full months, exactly as check_eligible returned them.
             amount: The refund amount, exactly as check_eligible returned it.
             reason: Why the refund is being made, in a short sentence.
         """
-        return gateway.call_tool(
+        return call_as_customer(
+            gateway,
             PROCESS_REFUND_TOOL,
-            {"identity": identity, "months": months, "amount": amount, "reason": reason},
+            tool_context,
+            {"months": months, "amount": amount, "reason": reason},
         )
 
     return [refund_policy, check_eligible, process_refund]
@@ -77,7 +76,7 @@ DESCRIPTION = (
     "Answers refund policy questions and checks whether the signed-in Customer is eligible for a "
     "refund, with the reason, the months remaining and the annual price, and records the refund "
     "when the Customer has explicitly confirmed it (pass the confirmation in the message). "
-    "Needs the identity assertion from the request, passed along unchanged."
+    "Only works for the Customer signed in to the Conversation."
 )
 
 

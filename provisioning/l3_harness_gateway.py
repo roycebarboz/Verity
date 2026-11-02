@@ -110,6 +110,11 @@ def package_lambda() -> bytes:
         return buf.getvalue()
 
 
+# The Chat API sends the Customer's identity assertion as baggage; the Gateway hands that one
+# header to the Registry Lambda, so the model never reads or copies the assertion.
+METADATA = {"allowedRequestHeaders": ["baggage"]}
+
+
 class HarnessGatewayLayer:
     def __init__(self, ssm=None):
         self.region = region()
@@ -313,6 +318,7 @@ class HarnessGatewayLayer:
                 name=TARGET,
                 targetConfiguration=config,
                 credentialProviderConfigurations=creds,
+                metadataConfiguration=METADATA,
             )
         else:
             target_id = self.control.create_gateway_target(
@@ -321,6 +327,7 @@ class HarnessGatewayLayer:
                 description="Search the Agent registry and invoke specialist agents",
                 targetConfiguration=config,
                 credentialProviderConfigurations=creds,
+                metadataConfiguration=METADATA,
             )["targetId"]
 
         def ready() -> bool:

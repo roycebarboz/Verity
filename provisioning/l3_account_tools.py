@@ -24,7 +24,7 @@ SCHEMA = [
             "properties": {
                 "identity": {
                     "type": "string",
-                    "description": "The identity assertion from the request, passed unchanged",
+                    "description": "The signed identity assertion, added by the agent's code",
                 }
             },
             "required": ["identity"],
