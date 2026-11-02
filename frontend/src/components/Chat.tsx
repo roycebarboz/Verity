@@ -51,9 +51,9 @@ export default function Chat({ config, onExpired }: { config: AppConfig; onExpir
         body: JSON.stringify({ message, conversation_id: conversationId }),
       })
       if (res.status === 401) return onExpired(EXPIRED)
-      if (res.status === 409) {
+      if (res.status === 409 && (await res.json().catch(() => null))?.closed) {
         // The Conversation was closed by an Escalation: nothing was sent to Verity.
-        setMessages(prev => prev.slice(0, -2))
+        setMessages(prev => prev.slice(0, -2)) // the message and the reply placeholder just added
         return setClosed(true)
       }
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)

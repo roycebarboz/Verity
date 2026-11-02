@@ -72,8 +72,17 @@ export function createChatHandler({ harness, identityKey, conversations, open = 
     // No (valid) conversation_id means a New conversation: mint one.
     const known = UUID.test(body.conversation_id ?? '')
     const conversationId = known ? body.conversation_id : randomUUID()
-    if (known && (await conversations.isClosed(customerId, conversationId))) {
-      return refuse(stream, 409, 'This conversation is closed. Start a new conversation.', { closed: true })
+    if (known) {
+      let closed
+      try {
+        closed = await conversations.isClosed(customerId, conversationId)
+      } catch (err) {
+        console.error('closed check failed', err)
+        return refuse(stream, 503, 'Verity could not answer just now. Please try again.')
+      }
+      if (closed) {
+        return refuse(stream, 409, 'This conversation is closed. Start a new conversation.', { closed: true })
+      }
     }
 
     const out = open(stream, {
@@ -98,7 +107,10 @@ export function createChatHandler({ harness, identityKey, conversations, open = 
         if (text) out.write(frame('delta', { text }))
       }
       // The turn may have ended in an Escalation; tell the browser so it stops taking messages.
-      if (await conversations.isClosed(customerId, conversationId)) out.write(frame('closed', {}))
+      // If the check fails the reply is already delivered; the next message gets the 409.
+      if (await conversations.isClosed(customerId, conversationId).catch(() => false)) {
+        out.write(frame('closed', {}))
+      }
       out.write(frame('done', {}))
     } catch (err) {
       console.error('harness invocation failed', err)

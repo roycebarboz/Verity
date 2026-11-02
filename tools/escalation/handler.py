@@ -65,32 +65,44 @@ def open_escalation(customer_id: str, conversation_id: str, route, summary) -> d
     if not isinstance(summary, str) or not summary.strip():
         return {"error": "summary is required"}
     db = boto3.resource("dynamodb")
+    now = datetime.now(UTC).isoformat()
+    escalation_id = f"ES-{uuid.uuid4().hex[:8].upper()}"
     try:
-        # Closing first, conditionally, makes a second Escalation of the same Conversation fail.
-        db.Table(os.environ["CONVERSATIONS_TABLE"]).put_item(
-            Item={
-                "customer_id": customer_id,
-                "conversation_id": conversation_id,
-                "closed": True,
-                "closed_at": datetime.now(UTC).isoformat(),
-            },
-            ConditionExpression="attribute_not_exists(conversation_id)",
+        # One transaction: the Escalation and the closed flag land together or not at all, and
+        # a second Escalation of the same Conversation fails the condition.
+        db.meta.client.transact_write_items(
+            TransactItems=[
+                {
+                    "Put": {
+                        "TableName": os.environ["CONVERSATIONS_TABLE"],
+                        "Item": {
+                            "customer_id": customer_id,
+                            "conversation_id": conversation_id,
+                            "closed": True,
+                            "closed_at": now,
+                        },
+                        "ConditionExpression": "attribute_not_exists(conversation_id)",
+                    }
+                },
+                {
+                    "Put": {
+                        "TableName": os.environ["ESCALATIONS_TABLE"],
+                        "Item": {
+                            "customer_id": customer_id,
+                            "escalation_id": escalation_id,
+                            "conversation_id": conversation_id,
+                            "route": route,
+                            "summary": summary.strip(),
+                            "created_at": now,
+                        },
+                    }
+                },
+            ]
         )
     except ClientError as e:
-        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+        if e.response["Error"]["Code"] == "TransactionCanceledException":
             return {"error": "this Conversation has already been escalated"}
         raise
-    escalation_id = f"ES-{uuid.uuid4().hex[:8].upper()}"
-    db.Table(os.environ["ESCALATIONS_TABLE"]).put_item(
-        Item={
-            "customer_id": customer_id,
-            "escalation_id": escalation_id,
-            "conversation_id": conversation_id,
-            "route": route,
-            "summary": summary.strip(),
-            "created_at": datetime.now(UTC).isoformat(),
-        }
-    )
     return {"escalation_id": escalation_id, "route": route, "next_step": FOLLOW_UP}
 
 

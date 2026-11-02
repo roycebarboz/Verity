@@ -64,7 +64,7 @@ def _statements(reg: str, acct: str) -> list:
     return [
         {
             "Effect": "Allow",
-            "Action": "dynamodb:PutItem",
+            "Action": ["dynamodb:PutItem"],
             "Resource": [
                 f"arn:aws:dynamodb:{reg}:{acct}:table/{ESCALATIONS_TABLE}",
                 f"arn:aws:dynamodb:{reg}:{acct}:table/{CONVERSATIONS_TABLE}",
