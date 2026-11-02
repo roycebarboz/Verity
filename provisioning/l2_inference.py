@@ -25,7 +25,11 @@ from provisioning.common import (
     ssm_client,
 )
 
-DEFAULT_MODELS = {"knowledge": "openai/gpt-4.1-mini", "account": "openai/gpt-4.1-mini"}
+DEFAULT_MODELS = {
+    "knowledge": "openai/gpt-4.1-mini",
+    "account": "openai/gpt-4.1-mini",
+    "refund": "openai/gpt-4.1-mini",
+}
 DEFAULT_HARNESS_MODEL = "us.anthropic.claude-sonnet-4-6"  # a Bedrock model ID, not LiteLLM
 
 
