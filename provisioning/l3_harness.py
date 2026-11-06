@@ -49,8 +49,11 @@ def otlp_environment(dd_api_key: str, dd_site: str) -> dict[str, str]:
     return {
         "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL": "http/protobuf",  # the intake rejects gRPC
         "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": f"https://trace.agent.{dd_site}/v1/traces",
+        # dd-ml-app puts the Harness in the specialists' LLM Observability app ("verity");
+        # without it the app defaults to the service name. It appears in Datadog's OTel
+        # examples but is not otherwise documented.
         "OTEL_EXPORTER_OTLP_TRACES_HEADERS": (
-            f"dd-api-key={dd_api_key},compute_stats=true,dd-otlp-source=llmobs"
+            f"dd-api-key={dd_api_key},compute_stats=true,dd-otlp-source=llmobs,dd-ml-app=verity"
         ),
         "OTEL_SEMCONV_STABILITY_OPT_IN": "gen_ai_latest_experimental",
         "OTEL_SERVICE_NAME": OTEL_SERVICE,

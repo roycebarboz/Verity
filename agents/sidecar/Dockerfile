@@ -9,7 +9,9 @@
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS ddsource
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-RUN DD_API_KEY=placeholder DD_INSTALL_ONLY=true \
+# Pinned: a newer trace-agent can change what it needs at start-up (7.8x needs IPC credentials,
+# see entrypoint.sh). Bump on purpose and check the runtime logs for "trace-agent ready".
+RUN DD_API_KEY=placeholder DD_INSTALL_ONLY=true DD_AGENT_MAJOR_VERSION=7 DD_AGENT_MINOR_VERSION=85.0 \
     bash -c "$(curl -L https://s3.amazonaws.com/dd-agent/scripts/install_script_agent7.sh)"
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
@@ -20,7 +22,7 @@ ENV UV_SYSTEM_PYTHON=1 \
     PYTHONUNBUFFERED=1 \
     DOCKER_CONTAINER=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates supervisor \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl supervisor \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ddsource /opt/datadog-agent/embedded/bin/trace-agent /opt/datadog-agent/embedded/bin/trace-agent

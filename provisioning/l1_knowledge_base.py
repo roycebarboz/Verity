@@ -140,7 +140,10 @@ class KnowledgeBaseLayer:
                 ),
             )
         with ignore_client_error("ConflictException"):
-            self.aoss.create_collection(name=COLLECTION, type="VECTORSEARCH")
+            # No standby replicas: halves the minimum OCUs. This is a dev/demo setup, not HA.
+            self.aoss.create_collection(
+                name=COLLECTION, type="VECTORSEARCH", standbyReplicas="DISABLED"
+            )
 
         def active() -> bool:
             details = self.aoss.batch_get_collection(names=[COLLECTION])["collectionDetails"]

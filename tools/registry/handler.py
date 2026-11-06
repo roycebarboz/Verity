@@ -40,14 +40,41 @@ def _runtime_arn(record: dict) -> str:
     return unquote(url.split("/runtimes/")[1].split("/invocations")[0])
 
 
-def _identity(context) -> str | None:
-    """The identity assertion the Chat API attached to the request, if any."""
-    headers = context.client_context.custom.get("bedrockAgentCorePropagatedHeaders") or {}
-    for entry in (headers.get("baggage") or "").split(","):
+def _propagated(context) -> dict:
+    return context.client_context.custom.get("bedrockAgentCorePropagatedHeaders") or {}
+
+
+def _trace_context(context) -> dict:
+    """The Harness's W3C trace context, passed on so the specialist's spans join its trace.
+
+    The Runtime hands the container only an X-Ray header whose parent is its own span, which
+    Datadog never sees, so the Harness's traceparent also rides in baggage as `verity.parent`,
+    with its session as `verity.session` so both halves share one LLM Observability session.
+    Nothing else from the Harness's baggage (the identity above all) is passed on.
+    """
+    headers = _propagated(context)
+    names = {"traceparent": "traceParent", "tracestate": "traceState"}
+    params = {param: headers[header] for header, param in names.items() if headers.get(header)}
+    if "traceParent" in params:
+        baggage = f"verity.parent={params['traceParent']}"
+        session = _baggage_entry(context, "session.id")
+        if session:
+            baggage += f",verity.session={session}"
+        params["baggage"] = baggage
+    return params
+
+
+def _baggage_entry(context, name: str) -> str | None:
+    for entry in (_propagated(context).get("baggage") or "").split(","):
         key, _, value = entry.strip().partition("=")
-        if key == "identity" and value:
+        if key == name and value:
             return value
     return None
+
+
+def _identity(context) -> str | None:
+    """The identity assertion the Chat API attached to the request, if any."""
+    return _baggage_entry(context, "identity")
 
 
 def search_agents(search_query: str) -> dict:
@@ -75,7 +102,12 @@ def _answer_text(body: str) -> str:
     )
 
 
-def invoke_agent(agent_runtime_arn: str, message: str, identity: str | None = None) -> dict:
+def invoke_agent(
+    agent_runtime_arn: str,
+    message: str,
+    identity: str | None = None,
+    trace_context: dict | None = None,
+) -> dict:
     a2a_message = {
         "messageId": str(uuid.uuid4()),
         "role": "user",
@@ -95,6 +127,7 @@ def invoke_agent(agent_runtime_arn: str, message: str, identity: str | None = No
             qualifier="DEFAULT",
             payload=json.dumps(payload),
             contentType="application/json",
+            **(trace_context or {}),
         )
         text = _answer_text(response["response"].read().decode("utf-8"))
     except (ClientError, ValueError) as e:
@@ -113,5 +146,5 @@ def lambda_handler(event, context):
         arn, message = event.get("agent_runtime_arn"), (event.get("message") or "").strip()
         if not arn or not message:
             return {"status": "error", "message": "agent_runtime_arn and message are required"}
-        return invoke_agent(arn, message, _identity(context))
+        return invoke_agent(arn, message, _identity(context), _trace_context(context))
     return {"status": "error", "message": f"unknown tool: {tool}"}

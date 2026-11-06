@@ -12,3 +12,4 @@
 - [ ] Datadog managed evaluations are enabled (no documented API: manual step printed by `l6_datadog_monitors up`)
 - [x] AI Guard blocks are recorded as blocked, not as quality failures (ticket 11's hook must set `invocation_state["verity_blocked"]`)
 - [x] Everything is created by provisioning scripts with teardown and works with the optional flags off
+- [ ] `python -m provisioning.smoke_datadog` passes, and a grounding score appears on a Knowledge agent span in LLM Observability (the score rides the trace-agent sidecar, unlike the custom metrics)

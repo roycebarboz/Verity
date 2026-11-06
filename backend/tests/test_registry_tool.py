@@ -22,15 +22,18 @@ KNOWLEDGE_ARN = (
 )
 
 
-def gateway_context(tool: str, baggage: str | None = None):
+def gateway_context(tool: str, baggage: str | None = None, headers: dict | None = None):
     """The Gateway names the tool in the Lambda client context, as `<target>___<tool>`.
 
-    The Harness's baggage header, when the request carried one, arrives among the propagated
-    headers.
+    The Harness's baggage header, and any other header the Gateway is allowed to pass on, arrive
+    among the propagated headers.
     """
     custom = {"bedrockAgentCoreToolName": f"registry-tools___{tool}"}
+    propagated = dict(headers or {})
     if baggage is not None:
-        custom["bedrockAgentCorePropagatedHeaders"] = {"baggage": baggage}
+        propagated["baggage"] = baggage
+    if propagated:
+        custom["bedrockAgentCorePropagatedHeaders"] = propagated
     return SimpleNamespace(client_context=SimpleNamespace(custom=custom))
 
 
@@ -205,6 +208,55 @@ def test_the_identity_in_the_baggage_travels_to_the_agent_as_metadata_not_as_tex
 )
 def test_without_an_identity_no_metadata_is_sent(monkeypatch, baggage):
     assert "metadata" not in sent_message(monkeypatch, baggage)
+
+
+TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+
+
+def invoke_with_headers(monkeypatch, headers: dict, baggage: str | None = None) -> dict:
+    fake = RecordingRuntime()
+    monkeypatch.setattr(handler, "_runtime", lambda: fake)
+    handler.lambda_handler(
+        {"agent_runtime_arn": KNOWLEDGE_ARN, "message": "hello"},
+        gateway_context("invoke_agent", baggage, headers),
+    )
+    [call] = fake.calls
+    return call
+
+
+def test_the_harness_trace_context_travels_to_the_agent_so_its_spans_join_the_trace(monkeypatch):
+    call = invoke_with_headers(monkeypatch, {"traceparent": TRACEPARENT, "tracestate": "dd=s:1"})
+
+    assert call["traceParent"] == TRACEPARENT
+    assert call["traceState"] == "dd=s:1"
+
+
+def test_the_harness_span_rides_in_baggage_since_the_runtime_replaces_the_parent(monkeypatch):
+    call = invoke_with_headers(monkeypatch, {"traceparent": TRACEPARENT})
+
+    assert call["baggage"] == f"verity.parent={TRACEPARENT}"
+
+
+def test_without_trace_context_no_trace_headers_are_sent(monkeypatch):
+    call = invoke_with_headers(monkeypatch, {})
+
+    assert not {"traceParent", "traceState", "baggage"} & set(call)
+
+
+def test_the_harness_session_rides_in_baggage_so_both_halves_share_a_session(monkeypatch):
+    call = invoke_with_headers(
+        monkeypatch, {"traceparent": TRACEPARENT}, "Self=1-abc,session.id=74534f29-6c46,x=y"
+    )
+
+    assert call["baggage"] == f"verity.parent={TRACEPARENT},verity.session=74534f29-6c46"
+
+
+def test_the_identity_in_the_harness_baggage_is_not_passed_on_as_a_header(monkeypatch):
+    call = invoke_with_headers(
+        monkeypatch, {"traceparent": TRACEPARENT}, "identity=aaa.bbb,session.id=s-1"
+    )
+
+    assert "identity" not in call["baggage"]
 
 
 def test_an_identity_the_model_writes_into_the_message_is_not_promoted_to_metadata(monkeypatch):

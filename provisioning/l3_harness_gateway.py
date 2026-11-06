@@ -110,9 +110,10 @@ def package_lambda() -> bytes:
         return buf.getvalue()
 
 
-# The Chat API sends the Customer's identity assertion as baggage; the Gateway hands that one
-# header to the Registry Lambda, so the model never reads or copies the assertion.
-METADATA = {"allowedRequestHeaders": ["baggage"]}
+# The Chat API sends the Customer's identity assertion as baggage; the Gateway hands that
+# header to the Registry Lambda, so the model never reads or copies the assertion. The W3C
+# trace context goes the same way so a specialist's spans join the Harness's trace.
+METADATA = {"allowedRequestHeaders": ["baggage", "traceparent", "tracestate"]}
 
 
 class HarnessGatewayLayer:

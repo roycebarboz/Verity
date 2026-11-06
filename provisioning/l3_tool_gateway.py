@@ -335,13 +335,13 @@ class ToolGatewayLayer:
                 authorizerConfiguration=authorizer,
             )["gatewayId"]
         else:
-            # keep the interceptors a later layer attached
+            # keep the interceptors a later layer attached (the API rejects an empty list)
             interceptors = self.control.get_gateway(gatewayIdentifier=gateway_id).get(
                 "interceptorConfigurations", []
             )
             self.control.update_gateway(
                 gatewayIdentifier=gateway_id,
-                interceptorConfigurations=interceptors,
+                **({"interceptorConfigurations": interceptors} if interceptors else {}),
                 name=GATEWAY_NAME,
                 roleArn=role_arn,
                 protocolType="MCP",

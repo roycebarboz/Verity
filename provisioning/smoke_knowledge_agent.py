@@ -26,8 +26,7 @@ def answer_text(payload: dict) -> str:
     )
 
 
-def main() -> int:
-    question = sys.argv[1] if len(sys.argv) > 1 else QUESTION
+def ask(question: str):
     arn = get_param(ssm_client(), param_name("l3", "knowledge_runtime_arn"))
     if arn is None:
         sys.exit("the Knowledge agent isn't deployed (run provisioning.l3_knowledge_agent up)")
@@ -45,7 +44,11 @@ def main() -> int:
             },
         }
     )
-    resp = signed_request("POST", runtime_url(arn, region()), region(), body)
+    return signed_request("POST", runtime_url(arn, region()), region(), body)
+
+
+def main() -> int:
+    resp = ask(sys.argv[1] if len(sys.argv) > 1 else QUESTION)
     print("status:", resp.status_code)
     if resp.status_code != 200:
         print(resp.text[:500])

@@ -17,7 +17,7 @@ from strands import Agent
 from strands.models.litellm import LiteLLMModel
 from strands.multiagent.a2a import A2AServer
 
-from agents.specialist import cost, grounding, observability, telemetry
+from agents.specialist import cost, grounding, observability, telemetry, tracecontext
 from agents.specialist.config import SpecialistConfig, load_config
 from agents.specialist.gateway import GatewayClient
 
@@ -110,4 +110,9 @@ def build_app(
 
 
 def serve(app: FastAPI) -> None:
-    uvicorn.run(app, host=os.environ.get("AGENT_HOST", "127.0.0.1"), port=9000)
+    # Outside ddtrace's middleware, so the Harness's trace is visible when it extracts.
+    uvicorn.run(
+        tracecontext.with_traceparent(app),
+        host=os.environ.get("AGENT_HOST", "127.0.0.1"),
+        port=9000,
+    )

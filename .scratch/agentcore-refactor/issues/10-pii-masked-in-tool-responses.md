@@ -4,7 +4,7 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A Bedrock Guardrail with PII masking exists, with its ID in SSM
 - [x] A response interceptor on the Tool gateway passes every tool result through the Guardrail
