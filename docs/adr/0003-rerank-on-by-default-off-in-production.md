@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0004
+---
+
 # Rerank is on by default locally and off in production, behind one setting
 
 Rerank improves which Chunks each Retrieval query surfaces, but it needs a local Qwen3-Reranker-0.6B model plus torch and transformers, which don't fit the 0.25 vCPU / 512 MB Fargate task or its image. We make it a single `RERANKER_MODE` setting (`qwen` or `none`), default `qwen`, with the runtime dependencies in an optional `rerank` install group that the production image doesn't install. The production task definition sets `none`.

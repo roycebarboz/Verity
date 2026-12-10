@@ -1,5 +1,7 @@
 # Verity — Product Requirements Document
 
+> **Historical:** This document describes the retired five-agent LangGraph triage pipeline. The current design is in [.scratch/agentcore-refactor/spec.md](.scratch/agentcore-refactor/spec.md), and the decision to replace the pipeline is in [ADR 0004](docs/adr/0004-agentcore-harness-replaces-triage-pipeline.md).
+
 > **Note:** The AWS deployment described in this document (Terraform, DynamoDB audit, S3 index, Fargate) now lives on the `legacy_branch` branch. `main` is local-only and no longer contains that code.
 
 **Product Name:** Verity

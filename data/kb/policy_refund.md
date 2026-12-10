@@ -23,7 +23,7 @@ Annual plan customers are eligible for a **pro-rated refund** for any unused ful
 - Refunds are calculated as: `(months remaining) × (monthly equivalent rate)` where the monthly equivalent rate is the annual price divided by 12.
 - Refunds are issued to the original payment method within 5–10 business days of approval.
 
-**Example:** A Professional annual plan ($499/mo × 12 = $5,988/year) cancelled with 4 full months remaining would receive a refund of 4 × $499 = $1,996.
+**Example:** A Professional annual plan ($5,389.20/year after the 10% annual discount) has a monthly equivalent rate of $5,389.20 ÷ 12 = $449.10. Cancelled with 4 full months remaining, it would receive a refund of 4 × $449.10 = $1,796.40.
 
 ## Non-Refundable Charges
 

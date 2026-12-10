@@ -9,6 +9,25 @@ This README covers running Verity on your own machine.
 
 ---
 
+## Try Verity (deployed on AWS)
+
+**Chat app: <https://d2634yszrcahzp.cloudfront.net>** (CloudFront, `us-east-1`). The URL is also in
+SSM at `/verity/l5/frontend_url`. There is no sign-up; sign in as one of the seeded Customers.
+
+| Username | Plan | Good for trying |
+|---|---|---|
+| `starter@cloudops.example` | Starter, monthly | Monthly charges are never refundable |
+| `pro8@cloudops.example` | Professional, annual, 8 months in | Eligible: 4 unused months = $1,796.40 |
+| `pro13@cloudops.example` | Professional, annual, 13 months in, with an overage invoice | Outside the 12-month refund window |
+
+The password is whatever `VERITY_DEMO_PASSWORD` was set to when `provisioning.l5_chat_api up` ran
+(it is not stored in the repo). Re-run that command with a new value to change it.
+
+The sections below describe the original local pipeline, which is being retired (see
+[ADR 0004](docs/adr/0004-agentcore-harness-replaces-triage-pipeline.md)).
+
+---
+
 ## Agent Architecture
 
 Verity runs as a **sequential LangGraph pipeline** of five specialized agents, with
