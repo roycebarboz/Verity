@@ -43,47 +43,11 @@ through a JWT-authenticated **Tool Gateway** with two interceptors.
 
 | Component | Responsibility | Model / tech |
 |---|---|---|
-| **Harness** | Only orchestrator; finds and invokes specialists via the Agent registry; holds per-Customer long-term Memory; does refund arithmetic with its Code interpreter | Bedrock Claude (model ID in SSM) |
-| **Knowledge agent** | Answers CloudOps questions from the 60-doc knowledge base, naming sources | OpenAI via LiteLLM |
-| **Account agent** | Reads the signed-in Customer's own plan, billing cycle and invoices | OpenAI via LiteLLM |
-| **Refund agent** | Answers refund-policy questions, checks eligibility, records an approved Refund | OpenAI via LiteLLM |
-| **Escalation agent** | Picks a route from the escalation guides, opens an Escalation and closes the Conversation | OpenAI via LiteLLM |
-
-Each specialist is a Strands agent served over A2A on **AgentCore Runtime**, with a
-Datadog sidecar and its own agent card in the registry. Every specialist model call goes
-through [LiteLLM](https://github.com/BerriAI/litellm); the Harness is the one explicit
-exception to that rule in [ADR 0002](docs/adr/0002-litellm-for-all-model-calls.md), since
-AgentCore Harness only runs Bedrock models.
-
-**Identity:** the Chat API takes the Customer and Conversation only from the verified
-Cognito token, never the request body, and issues a short-lived signed identity
-assertion. That assertion rides as A2A message metadata — never a tool argument a model
-could write or copy wrong — and every data Lambda verifies its signature before acting
-for the Customer it names.
-
-**Tool Gateway security:** two interceptors sit in front of every tool call.
-- **AI Guard circuit breaker** (request interceptor, behind the `ai_guard` flag): a block
-  on a high-risk tool (`process_refund`, `open_escalation`) locks that caller's high-risk
-  tools for a TTL, read from a DynamoDB risk table; read-only tools keep working while
-  locked. Each specialist also screens its own model and tool calls with an AI Guard
-  hook.
-- **PII masking** (response interceptor): every tool result passes through a Bedrock
-  Guardrail that anonymizes email, phone, address, card and bank-account numbers before
-  any model reads it.
-
-## Observability
-
-Specialists run with a Datadog sidecar (APM + LLM Observability); the Harness's trace
-joins theirs so one Conversation is one trace (OTLP export is behind the `otlp_traces`
-flag). Per-agent cost and latency are custom metrics
-([`agents/specialist/telemetry.py`](agents/specialist/telemetry.py)) backing latency/error
-monitors and an availability SLO — AI Guard blocks are tagged `blocked` and excluded from
-both. A grounding judge scores whether a reply is actually supported by the
-knowledge-base content the agent used. Prompt versions are compared with Datadog
-Experiments (behind the `experiments` flag) over the eval dataset in
-[`data/evals/`](data/evals/), run against the deployed Harness; promoting a winning
-prompt stays a manual edit of `prompts/active.json` followed by re-running
-`l7_config_bundle`.
+| Pipeline pass rate | 71.0% | 83.9% |
+| Injection detection | 100% | 100% |
+| PII leaks | 0 | 0 |
+| Retrieval precision@5 | N/A | 0.563 |
+| Retrieval recall@5 | 0.722 (misses 0.8 target) | 0.840 (meets target) |
 
 ---
 
