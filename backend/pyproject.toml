@@ -7,23 +7,13 @@ name = "verity"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-    "langgraph>=0.2",
-    "langchain-core>=0.2",
-    "pydantic>=2.7",
     "fastapi>=0.111",
     "uvicorn[standard]>=0.29",
     "litellm==1.104.0",
-    "chromadb>=0.5",
     "ddtrace>=2.10",
-    "python-dotenv>=1.0",
-    "tiktoken>=0.7",
 ]
 
 [project.optional-dependencies]
-rerank = [
-    "torch>=2.3",
-    "transformers>=4.51",
-]
 provision = [
     "boto3>=1.40",
     "opensearch-py==2.7.0",
@@ -41,7 +31,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["verity"]
+bypass-selection = true
 
 [tool.ruff]
 target-version = "py311"
@@ -53,4 +43,4 @@ select = ["E", "F", "I", "UP"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-pythonpath = [".."]
+pythonpath = ["."]

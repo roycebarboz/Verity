@@ -58,31 +58,14 @@ def test_the_harness_span_in_baggage_wins_over_the_runtimes_xray_parent():
     assert seen[b"traceparent"] == HARNESS.encode()
 
 
-def test_the_harness_span_becomes_the_llm_observability_parent_and_its_session_is_shared():
-    """In LLM Observability the specialist's agent span nests under the Harness's tool call."""
+def test_no_llm_observability_parent_is_set():
+    """Datadog parents the Harness's top OTel span under the specialist's agent span; naming the
+    Harness's tool span as that agent span's parent closes a loop (tried, 2026-11-06)."""
     seen = received_headers(
-        [
-            (b"x-amzn-trace-id", XRAY.encode()),
-            (b"baggage", f"verity.parent={HARNESS},verity.session=74534f29-6c46".encode()),
-        ]
+        [(b"x-amzn-trace-id", XRAY.encode()), (b"baggage", f"verity.parent={HARNESS}".encode())]
     )
 
-    parent = int("7441c4d1b3ab9f07", 16)
-    assert (
-        seen[b"tracestate"]
-        == f"dd=s:1;t.llmobs_parent_id:{parent};t.llmobs_sid:74534f29-6c46".encode()
-    )
-
-
-def test_without_a_harness_span_there_is_no_llm_observability_parent():
-    """The X-Ray parent is the Runtime's span, which LLM Observability never sees."""
-    assert b"tracestate" not in received_headers([(b"x-amzn-trace-id", XRAY.encode())])
-
-
-def test_a_session_that_would_break_tracestate_is_left_out():
-    seen = received_headers([(b"baggage", f"verity.parent={HARNESS},verity.session=a;b".encode())])
-
-    assert b"llmobs_sid" not in seen[b"tracestate"]
+    assert b"tracestate" not in seen
 
 
 def test_a_malformed_baggage_parent_falls_back_to_the_xray_header():

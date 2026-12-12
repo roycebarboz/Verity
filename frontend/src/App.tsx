@@ -18,7 +18,13 @@ export default function App() {
       .catch(() => setNotice('Verity is not configured yet.'))
   }, [])
 
-  if (!config || signedIn === null) return <p className="p-8">{notice || 'Loading…'}</p>
+  if (!config || signedIn === null) {
+    return (
+      <p role="status" className="p-8">
+        {notice || 'Loading…'}
+      </p>
+    )
+  }
   if (!signedIn) return <SignIn notice={notice} onSignedIn={() => (setNotice(''), setSignedIn(true))} />
   return <Chat config={config} onExpired={n => (setNotice(n), setSignedIn(false))} />
 }

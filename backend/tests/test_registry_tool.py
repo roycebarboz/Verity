@@ -243,20 +243,12 @@ def test_without_trace_context_no_trace_headers_are_sent(monkeypatch):
     assert not {"traceParent", "traceState", "baggage"} & set(call)
 
 
-def test_the_harness_session_rides_in_baggage_so_both_halves_share_a_session(monkeypatch):
-    call = invoke_with_headers(
-        monkeypatch, {"traceparent": TRACEPARENT}, "Self=1-abc,session.id=74534f29-6c46,x=y"
-    )
-
-    assert call["baggage"] == f"verity.parent={TRACEPARENT},verity.session=74534f29-6c46"
-
-
-def test_the_identity_in_the_harness_baggage_is_not_passed_on_as_a_header(monkeypatch):
+def test_nothing_from_the_harness_baggage_is_passed_on_as_a_header(monkeypatch):
     call = invoke_with_headers(
         monkeypatch, {"traceparent": TRACEPARENT}, "identity=aaa.bbb,session.id=s-1"
     )
 
-    assert "identity" not in call["baggage"]
+    assert call["baggage"] == f"verity.parent={TRACEPARENT}"
 
 
 def test_an_identity_the_model_writes_into_the_message_is_not_promoted_to_metadata(monkeypatch):

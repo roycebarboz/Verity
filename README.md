@@ -1,45 +1,67 @@
 # Verity — The Citation-Grounded Support Triage Copilot
 
-Verity is a **five-agent customer-support triage system**. Each incoming ticket is
-classified, retrieved against a knowledge base, drafted, verified, and routed by a
-chain of specialized AI agents — and **every customer-facing response is grounded in
-retrieved internal documentation**, PII-screened, and injection-checked.
+Verity is a conversational customer-support copilot for a fictional cloud company,
+CloudOps. A Customer signs in and chats with it, and every answer it gives about their
+account, a refund or a policy is grounded in retrieved internal documentation, with PII
+masked and identity enforced in code rather than trusted from the conversation.
 
-This README covers running Verity on your own machine.
+This README covers running Verity on your own AWS account; there is no hosted demo.
 
 ---
 
-## Try Verity (deployed on AWS)
+## From a LangGraph pipeline to an AgentCore conversation
 
-**Chat app: <https://d2634yszrcahzp.cloudfront.net>** (CloudFront, `us-east-1`). The URL is also in
-SSM at `/verity/l5/frontend_url`. There is no sign-up; sign in as one of the seeded Customers.
+Verity started as a five-agent **LangGraph** pipeline — Bouncer, Librarian, Drafter,
+Verifier, Dispatcher — that triaged one support ticket at a time (email, web or chat)
+through a fixed sequence: classify and screen for prompt injection, retrieve from a
+local Chroma index (optionally reranked by a local Qwen3-Reranker-0.6B model), draft a
+grounded reply, verify it for PII and citation coverage, then dispatch it as sent or
+escalated.
 
-| Username | Plan | Good for trying |
-|---|---|---|
-| `starter@cloudops.example` | Starter, monthly | Monthly charges are never refundable |
-| `pro8@cloudops.example` | Professional, annual, 8 months in | Eligible: 4 unused months = $1,796.40 |
-| `pro13@cloudops.example` | Professional, annual, 13 months in, with an overage invoice | Outside the 12-month refund window |
+Retrieval quality in that pipeline was measured, not guessed at: a 30-ticket eval set
+([`data/evals/eval_set.json`](data/evals/eval_set.json)) with annotated expected source
+documents drove `scripts/run_eval.py`, which scores every run on **precision@5** (the
+share of the 5 retrieved chunks that came from an expected document) and **recall@5**
+(the share of expected documents with at least one chunk among those 5), alongside a
+pipeline pass rate, a prompt-injection detection rate and a PII-leak count, against
+fixed targets (precision@5 ≥ 0.40, recall@5 ≥ 0.80, pass rate ≥ 60%, zero PII leaks,
+100% injection detection). That harness is what retrieval-tuning decisions were
+actually checked against — round-robin merging of sub-query results instead of sorting
+everything by score, so one sub-query can't take every slot
+([ADR 0001](docs/adr/0001-fair-merge-over-score-sort.md)), and shipping with the Qwen
+reranker on by default locally but off in production, where it doesn't fit the Fargate
+task and its eval results are kept separate by reranker mode so the two are never
+compared by accident
+([ADR 0003](docs/adr/0003-rerank-on-by-default-off-in-production.md)).
 
-The password is whatever `VERITY_DEMO_PASSWORD` was set to when `provisioning.l5_chat_api up` ran
-(it is not stored in the repo). Re-run that command with a new value to change it.
+That pipeline is now retired, along with its local-only mode, Chroma and the local
+reranker. Verity moved to the AgentCore reference architecture described below — a
+conversational Harness that discovers and delegates to specialist A2A agents — to
+exercise AWS's full layered agentic stack end to end, not because the LangGraph
+pipeline's retrieval numbers were failing
+([ADR 0004](docs/adr/0004-agentcore-harness-replaces-triage-pipeline.md)). Retrieval
+itself moved from the local Chroma index to a managed Bedrock Knowledge Base, queried
+directly by the Refund and Escalation tools; judging reply quality moved from this
+offline precision@5/recall@5 harness to an asynchronous grounding judge submitting
+Datadog Evaluations on live traffic (see Observability, below) — Datadog Experiments
+over the same eval set was the planned next step, but is not implemented yet.
 
-The five-agent LangGraph pipeline that used to live here — Bouncer, Librarian, Drafter,
-Verifier, Dispatcher — is retired, along with its local-only mode, Chroma and the local
-reranker. Verity is now a conversational assistant built on the AgentCore reference
-architecture. See [ADR 0004](docs/adr/0004-agentcore-harness-replaces-triage-pipeline.md)
-for why, and [`.scratch/agentcore-refactor/spec.md`](.scratch/agentcore-refactor/spec.md)
-for the full current design and user stories. `PRD.md` describes the retired pipeline and
-is kept only as history.
+`scripts/run_eval.py`, `eval_one.py` and `stress_test.py` are kept as history: they
+still define and compute these metrics, but nothing currently serves the `/triage`
+endpoint they call, since the LangGraph pipeline's code no longer exists. `PRD.md` is
+the fuller historical spec of that pipeline, kept for reference only.
 
 ---
 
 ## Agent Architecture
 
+![Verity system architecture](docs/architecture/system-architecture.png)
+
 A Customer signs in to the React chat and holds a **Conversation**. An **AgentCore
 Harness** — the only orchestrator — reads each message, recalls what it knows about the
 Customer from **AgentCore Memory**, searches the **Agent registry** for specialists, and
 delegates work to them over A2A. Agents never reach data directly: every tool call goes
-through a JWT-authenticated **Tool Gateway** with two interceptors.
+through a JWT-authenticated **Tool Gateway** with a response interceptor.
 
 | Component | Responsibility | Model / tech |
 |---|---|---|
@@ -61,50 +83,54 @@ assertion. That assertion rides as A2A message metadata — never a tool argumen
 could write or copy wrong — and every data Lambda verifies its signature before acting
 for the Customer it names.
 
-**Tool Gateway security:** two interceptors sit in front of every tool call.
-- **AI Guard circuit breaker** (request interceptor, behind the `ai_guard` flag): a block
-  on a high-risk tool (`process_refund`, `open_escalation`) locks that caller's high-risk
-  tools for a TTL, read from a DynamoDB risk table; read-only tools keep working while
-  locked. Each specialist also screens its own model and tool calls with an AI Guard
-  hook.
-- **PII masking** (response interceptor): every tool result passes through a Bedrock
-  Guardrail that anonymizes email, phone, address, card and bank-account numbers before
-  any model reads it.
+**Tool Gateway security:** a response interceptor sits in front of every tool call's
+result — **PII masking**: every tool result passes through a Bedrock Guardrail that
+anonymizes email, phone, address, card and bank-account numbers before any model reads
+it; a Guardrail failure withholds the result rather than letting unmasked data through.
+
+An `ai_guard` feature flag and a `blocked` invocation status are reserved, in SSM and in
+the telemetry schema, for a planned request-interceptor circuit breaker and per-call AI
+Guard hook. As of this writing neither is wired into any specialist or the Tool Gateway
+— the flag currently changes nothing.
 
 ## Observability
 
 Specialists run with a Datadog sidecar (APM + LLM Observability); the Harness's trace
 joins theirs so one Conversation is one trace (OTLP export is behind the `otlp_traces`
 flag). Per-agent cost and latency are custom metrics
-([`agents/specialist/telemetry.py`](agents/specialist/telemetry.py)) backing latency/error
-monitors and an availability SLO — AI Guard blocks are tagged `blocked` and excluded from
-both. A grounding judge scores whether a reply is actually supported by the
-knowledge-base content the agent used. Prompt versions are compared with Datadog
-Experiments (behind the `experiments` flag) over the eval dataset in
-[`data/evals/`](data/evals/), run against the deployed Harness; promoting a winning
-prompt stays a manual edit of `prompts/active.json` followed by re-running
-`l7_config_bundle`.
+([`backend/agents/specialist/telemetry.py`](backend/agents/specialist/telemetry.py)) backing latency/error
+monitors and an availability SLO that already exclude a reserved `blocked` status, ready
+for the planned AI Guard hook above to use. A grounding judge scores whether a reply is actually supported by the
+knowledge-base content the agent used. Prompt versions are meant to be compared with
+Datadog Experiments (behind the `experiments` flag) over the eval dataset in
+[`data/evals/`](data/evals/), run against the deployed Harness — like `ai_guard`, that
+flag is reserved and nothing yet converts the eval set into a dataset or runs the
+comparison. Promoting a winning prompt stays a manual edit of `prompts/active.json`
+followed by re-running `l7_config_bundle`.
 
 ---
 
 ## Repository Layout
 
 ```
-agents/          Specialist agents — knowledge, account, refund, escalation (Strands/A2A)
-                 agents/specialist/ holds what's shared: server, gateway client, identity,
-                 cost, telemetry, tracing
-tools/           Tool Lambdas behind the Tool Gateway: kb, account, refund, escalation,
-                 registry, pii_interceptor
-chat_api/        Node Lambda behind API Gateway: Cognito-authenticated, streams the
-                 Harness's reply as SSE
-frontend/        Vite + React + TypeScript + Tailwind chat UI
-provisioning/    Idempotent up/down scripts, one or more per layer, L0 (flags) through L7
-                 (Config bundle)
-prompts/         Versioned per-agent prompts (`<agent>_<version>.md`) + `active.json`
-data/kb/         60 synthetic CloudOps knowledge-base markdown documents
-data/evals/      30 annotated eval cases, used for Datadog Experiments (see Observability)
-docs/adr/        Architecture decisions
-backend/tests/   Seam-level unit tests: tool Lambdas, Gateway interceptors, Chat API handler
+backend/agents/        Specialist agents — knowledge, account, refund, escalation (Strands/A2A)
+                       agents/specialist/ holds what's shared: server, gateway client,
+                       identity, cost, telemetry, tracing
+backend/tools/         Tool Lambdas behind the Tool Gateway: kb, account, refund, escalation,
+                       registry, pii_interceptor
+backend/provisioning/  Idempotent up/down scripts, one or more per layer, L0 (flags) through
+                       L7 (Config bundle)
+backend/tests/         Seam-level unit tests: tool Lambdas, Gateway interceptors, Chat API
+                       handler
+chat_api/              Node Lambda behind API Gateway: Cognito-authenticated, streams the
+                       Harness's reply as SSE
+frontend/              Vite + React + TypeScript + Tailwind chat UI
+prompts/               Versioned per-agent prompts (`<agent>_<version>.md`) + `active.json`
+data/kb/               60 synthetic CloudOps knowledge-base markdown documents
+data/evals/            30 annotated eval cases from the retired LangGraph pipeline's eval
+                       harness (see "From a LangGraph pipeline...", above); reserved for
+                       Datadog Experiments, not yet wired up
+docs/adr/              Architecture decisions
 ```
 
 Further reading: [`.scratch/agentcore-refactor/spec.md`](.scratch/agentcore-refactor/spec.md)
@@ -161,8 +187,18 @@ python -m provisioning.l5_frontend up                                 # L5: buil
 ```
 
 `l5_frontend up` prints the CloudFront URL (also written to SSM
-`/verity/l5/frontend_url`). Once everything above is up, you can also stand up the
-latency/error monitors and SLO:
+`/verity/l5/frontend_url`). There is no sign-up; sign in as one of the seeded Customers:
+
+| Username | Plan | Good for trying |
+|---|---|---|
+| `starter@cloudops.example` | Starter, monthly | Monthly charges are never refundable |
+| `pro8@cloudops.example` | Professional, annual, 8 months in | Eligible: 4 unused months = $1,796.40 |
+| `pro13@cloudops.example` | Professional, annual, 13 months in, with an overage invoice | Outside the 12-month refund window |
+
+The password is whatever `VERITY_DEMO_PASSWORD` was set to when `l5_chat_api up` ran
+(it is not stored in the repo). Re-run that command with a new value to change it.
+
+Once everything above is up, you can also stand up the latency/error monitors and SLO:
 
 ```bash
 DD_API_KEY=... DD_APP_KEY=... python -m provisioning.l6_datadog_monitors up
@@ -173,12 +209,12 @@ DD_API_KEY=... DD_APP_KEY=... python -m provisioning.l6_datadog_monitors up
 
 | Flag | Enables |
 |---|---|
-| `ai_guard` | The AI Guard circuit breaker and per-call hook |
+| `ai_guard` | Reserved for a planned AI Guard circuit breaker and per-call hook — not yet implemented |
 | `otlp_traces` | The Harness's OTLP trace export to Datadog |
-| `experiments` | Datadog Experiments over the eval dataset |
+| `experiments` | Reserved for Datadog Experiments over the eval dataset — not yet implemented |
 
 ```bash
-aws ssm put-parameter --name /verity/flags/ai_guard --value true --overwrite
+aws ssm put-parameter --name /verity/flags/otlp_traces --value true --overwrite
 ```
 
 **Tearing down:** run each layer's `down`, roughly in reverse. Specialists must come down
