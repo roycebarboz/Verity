@@ -32,7 +32,15 @@ everything by score, so one sub-query can't take every slot
 reranker on by default locally but off in production, where it doesn't fit the Fargate
 task and its eval results are kept separate by reranker mode so the two are never
 compared by accident
-([ADR 0003](docs/adr/0003-rerank-on-by-default-off-in-production.md)).
+([ADR 0003](docs/adr/0003-rerank-on-by-default-off-in-production.md)):
+
+| Metric | Baseline (no reranker) | With reranker |
+|---|---|---|
+| Pipeline pass rate | 71.0% | 83.9% |
+| Injection detection | 100% | 100% |
+| PII leaks | 0 | 0 |
+| Retrieval precision@5 | N/A (not yet tracked) | 0.563 |
+| Retrieval recall@5 | 0.722 (misses 0.8 target) | 0.840 (meets target) |
 
 That pipeline is now retired, along with its local-only mode, Chroma and the local
 reranker. Verity moved to the AgentCore reference architecture described below — a
