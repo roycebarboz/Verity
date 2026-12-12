@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-05T00:00:00Z",
+  "title": "Design System: Verity",
+  "extensions": {
+    "colorMeta": {
+      "ink-navy": { "role": "primary", "displayName": "Ink Navy", "canonical": "#131b2e", "tonalRamp": ["#05080f","#0b101c","#131b2e","#2a3550","#4a5675","#7c839b","#bec6e0","#dae2fd"] },
+      "signal-blue": { "role": "secondary", "displayName": "Signal Blue", "canonical": "#0058be", "tonalRamp": ["#001a42","#003070","#004395","#0058be","#2170e4","#5b93ec","#adc6ff","#d8e2ff"] },
+      "cool-paper": { "role": "neutral", "displayName": "Cool Paper", "canonical": "#f7f9fb", "tonalRamp": ["#191c1e","#2d3133","#45464d","#76777d","#c6c6cd","#e0e3e5","#f2f4f6","#f7f9fb"] },
+      "error-red": { "role": "error", "displayName": "Error Red", "canonical": "#ba1a1a", "tonalRamp": ["#410002","#690005","#93000a","#ba1a1a","#de3730","#ff5449","#ffb4ab","#ffdad6"] }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "The Verity wordmark." },
+      "body-sm": { "displayName": "Body Small", "purpose": "Helper text, notices and inline errors." },
+      "label": { "displayName": "Label", "purpose": "Top-bar text buttons." }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Primary Button", "kind": "button", "refersTo": "button-primary",
+      "description": "Send, Sign in, and New conversation after an Escalation.",
+      "html": "<button class=\"ds-btn-primary\">Send</button>",
+      "css": ".ds-btn-primary{background:#131b2e;color:#fff;border:0;border-radius:4px;padding:8px 16px;font:600 14px Inter,sans-serif;cursor:pointer}.ds-btn-primary:hover{background:#2a3550}.ds-btn-primary:focus-visible{outline:2px solid #0058be;outline-offset:2px}.ds-btn-primary:disabled{opacity:.5}"
+    },
+    {
+      "name": "Top-bar Button", "kind": "nav", "refersTo": "button-nav",
+      "description": "Text-only actions in the top bar.",
+      "html": "<button class=\"ds-nav-btn\">New conversation</button>",
+      "css": ".ds-nav-btn{background:none;border:0;color:#191c1e;font:600 12px/16px Inter,sans-serif;letter-spacing:.05em;cursor:pointer}.ds-nav-btn:hover{color:#0058be}.ds-nav-btn:focus-visible{outline:2px solid #0058be;outline-offset:2px}"
+    },
+    {
+      "name": "Text Input", "kind": "input", "refersTo": "input-text",
+      "description": "Composer and sign-in fields.",
+      "html": "<input class=\"ds-input\" placeholder=\"Type your question\">",
+      "css": ".ds-input{background:#fff;color:#191c1e;border:1px solid #c6c6cd;border-radius:4px;padding:8px 12px;font:400 14px Inter,sans-serif;width:260px}.ds-input:focus-visible{outline:2px solid #0058be;outline-offset:1px}"
+    },
+    {
+      "name": "Customer Bubble", "kind": "custom", "refersTo": "bubble-customer",
+      "description": "The Customer's own message.",
+      "html": "<div class=\"ds-bubble-customer\">What is my refund for 4 unused months?</div>",
+      "css": ".ds-bubble-customer{background:#131b2e;color:#fff;border-radius:8px;padding:8px 16px;max-width:280px;font:400 14px/20px Inter,sans-serif}"
+    },
+    {
+      "name": "Verity Bubble", "kind": "custom", "refersTo": "bubble-verity",
+      "description": "Verity's reply.",
+      "html": "<div class=\"ds-bubble-verity\">Your annual plan is eligible for a Refund of $1,796.40.</div>",
+      "css": ".ds-bubble-verity{background:#fff;color:#191c1e;border:1px solid #c6c6cd;border-radius:8px;padding:8px 16px;max-width:280px;font:400 14px/20px Inter,sans-serif}"
+    },
+    {
+      "name": "Error Notice", "kind": "card", "refersTo": "notice-error",
+      "description": "Session-expired notice on sign-in.",
+      "html": "<p class=\"ds-notice\">Your session has expired. Please sign in again.</p>",
+      "css": ".ds-notice{background:#ffdad6;color:#93000a;border-radius:4px;padding:12px;margin:0;font:400 13px/18px Inter,sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Careful Clerk",
+    "overview": "Verity looks like the person at the records desk: precise, quietly authoritative, never in a hurry to impress. The interface is a cool pale page with a single column of conversation on it, dark navy for the Customer's own words, white sheets for Verity's answers, and hairline rules in between. Nothing performs. The calm is the point.\n\nThe system is calm, exact and businesslike. It rejects the playful-chatbot register: no mascots, no gradient or glowing \"AI\" treatments, no bubbly avatars, no emoji, no animated flourishes.",
+    "keyCharacteristics": [
+      "One centered conversation column, nothing competing with it.",
+      "Flat and tonal: depth comes from 1px hairlines and surface tone, never shadows.",
+      "Small, plain radii; solid fills; controls look like what they do.",
+      "Near-black navy carries identity and action; blue is rare.",
+      "Single typeface (Inter) with a mono companion held in reserve."
+    ],
+    "rules": [
+      { "name": "The One Blue Rule", "body": "Signal Blue appears only to say \"this responds to you\". It never fills a surface and never decorates.", "section": "colors" },
+      { "name": "The Navy Means Mine Rule", "body": "Ink Navy fill marks the Customer's own words and the Customer's own actions. Verity never speaks in navy.", "section": "colors" },
+      { "name": "The One Family Rule", "body": "Hierarchy comes from weight and size, never from a second typeface. Mono is reserved for literal values (IDs, amounts, code).", "section": "typography" },
+      { "name": "The Hairline Rule", "body": "Separation is a 1px Hairline or a tonal step, never a shadow, glow or blur.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep the conversation in one centered column no wider than 672px.",
+      "Do use Ink Navy for the Customer's words and primary actions, and keep Verity's replies on White Sheet with a Hairline.",
+      "Do separate surfaces with a 1px Hairline (#c6c6cd) or a tonal step.",
+      "Do keep radii at 4px for controls and 8px for bubbles and cards.",
+      "Do use the product's domain terms in copy: Conversation, Customer, Escalation, Refund.",
+      "Do meet WCAG 2.1 AA, including a visible focus indicator on every interactive control."
+    ],
+    "donts": [
+      "Don't add shadows, glows, gradients or blur.",
+      "Don't introduce mascots, avatars, emoji or playful chatbot ornament.",
+      "Don't use Signal Blue as a fill or decoration.",
+      "Don't add a second typeface for hierarchy.",
+      "Don't round anything into a pill or circle.",
+      "Don't rely on the browser-default focus outline as the final answer; it is a known gap to close."
+    ]
+  }
+}
