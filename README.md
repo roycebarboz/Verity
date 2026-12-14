@@ -1,9 +1,10 @@
-# Verity — The Citation-Grounded Support Triage Copilot
+# Verity — The Citation-Grounded Support Copilot
 
 Verity is a conversational customer-support copilot for a fictional cloud company,
-CloudOps. A Customer signs in and chats with it, and every answer it gives about their
-account, a refund or a policy is grounded in retrieved internal documentation, with PII
-masked and identity enforced in code rather than trusted from the conversation.
+CloudOps. A Customer signs in and chats with it: questions about CloudOps policy are
+answered from retrieved, cited internal documentation, while account and refund answers
+come from the Customer's own live data — with PII masked and identity enforced in code
+rather than trusted from the conversation.
 
 This README covers running Verity on your own AWS account; there is no hosted demo.
 
