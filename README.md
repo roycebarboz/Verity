@@ -34,7 +34,7 @@ task and its eval results are kept separate by reranker mode so the two are neve
 compared by accident
 ([ADR 0003](docs/adr/0003-rerank-on-by-default-off-in-production.md)):
 
-| Metric | Baseline (no reranker) | With reranker |
+| Metric | Baseline (no reranker) | With agentcore |
 |---|---|---|
 | Pipeline pass rate | 71.0% | 83.9% |
 | Injection detection | 100% | 100% |
